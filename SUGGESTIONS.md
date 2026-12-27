@@ -214,7 +214,7 @@ A window behind the icons gets no mouse events. The app instead reads the mouse 
 
 ### Monitors and tray menu
 
-Both monitors are 4K. Only the main one has a taskbar, and that is the default. Each ticked monitor gets its own window and its own scene.
+Both monitors are 4K. Only the main one has a taskbar, and that is the default. Each ticked monitor gets its own window and its own scene, with its own snow and cats. The landscape doesn't continue from one monitor to the other.
 
 The tray menu:
 
@@ -254,10 +254,7 @@ Each step ends with something you can look at.
 
 The test round of 27 December 2026 is done. What it found is fixed, apart from these points.
 
-Still to look at:
-
-- **Piles for the cursor:** the user hasn't seen a cat build a pile to reach the cursor yet. They seem to lose interest instead. In the tests they do build them.
-- **On the real desktop:** pausing under a full-screen window, on lock and with the screen off, with cats; both monitors ticked; stutters in the first minute after a start.
+Only seen in daily use, so not tested separately: pausing under a full-screen window, on lock and with the screen off, with cats; both monitors ticked for a longer time; stutters in the first minute after a start.
 
 Known and left as it is, because it is rare or hardly visible:
 
