@@ -1,7 +1,7 @@
 using System.Numerics;
 using System.Runtime.InteropServices;
 
-namespace SnowLandscape.Scene;
+namespace CatsLandscape.Scene;
 
 public enum Snowfall
 {

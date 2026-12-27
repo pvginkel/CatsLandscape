@@ -2,7 +2,7 @@ using System.Drawing.Drawing2D;
 using System.Drawing.Imaging;
 using System.Runtime.InteropServices;
 
-namespace SnowLandscape.Desktop;
+namespace CatsLandscape.Desktop;
 
 /// <summary>
 /// The normal wallpaper of one monitor, as chosen in Windows. While the icons are split from

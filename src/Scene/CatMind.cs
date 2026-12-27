@@ -1,6 +1,6 @@
 using System.Numerics;
 
-namespace SnowLandscape.Scene;
+namespace CatsLandscape.Scene;
 
 /// <summary>
 /// What a cat wants. Everything it does is a routine that runs for a while, one step per frame,

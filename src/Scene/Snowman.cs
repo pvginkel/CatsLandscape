@@ -1,6 +1,6 @@
 using System.Numerics;
 
-namespace SnowLandscape.Scene;
+namespace CatsLandscape.Scene;
 
 /// <param name="Balls">From the bottom up.</param>
 public sealed record SavedSnowman(float Untouched, bool HasFace, bool HasHat, IReadOnlyList<SavedBall> Balls);

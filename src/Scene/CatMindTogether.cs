@@ -1,6 +1,6 @@
 using System.Numerics;
 
-namespace SnowLandscape.Scene;
+namespace CatsLandscape.Scene;
 
 // What the cats do with each other: they chase and surprise each other, and sleep in a heap.
 public sealed partial class CatMind

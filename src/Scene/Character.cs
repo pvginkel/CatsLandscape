@@ -1,4 +1,4 @@
-namespace SnowLandscape.Scene;
+namespace CatsLandscape.Scene;
 
 /// <summary>
 /// What kind of cat it is. 1 is an average cat, and 2 has twice as much of it. All cats together are

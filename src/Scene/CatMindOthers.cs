@@ -1,6 +1,6 @@
 using System.Numerics;
 
-namespace SnowLandscape.Scene;
+namespace CatsLandscape.Scene;
 
 // How a cat gets along with the other cats: who sits where, who goes to the mouse, and who is in the picture.
 public sealed partial class CatMind

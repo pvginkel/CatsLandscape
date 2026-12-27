@@ -1,6 +1,6 @@
 using System.Numerics;
 
-namespace SnowLandscape.Scene;
+namespace CatsLandscape.Scene;
 
 /// <summary>
 /// A coarse grid of air covering the screen. The mouse pushes air into it; the push then

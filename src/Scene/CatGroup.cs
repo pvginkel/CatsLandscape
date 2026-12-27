@@ -1,4 +1,4 @@
-namespace SnowLandscape.Scene;
+namespace CatsLandscape.Scene;
 
 /// <summary>
 /// Which of the cats are in the picture. Each of them stays for some minutes and is then away for

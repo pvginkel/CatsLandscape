@@ -1,4 +1,4 @@
-namespace SnowLandscape.Scene;
+namespace CatsLandscape.Scene;
 
 /// <summary>The few sizes that flakes come in, numbered from small to large. A flake keeps its size for as long as it exists.</summary>
 public static class FlakeSize

@@ -1,6 +1,6 @@
 using System.Numerics;
 
-namespace SnowLandscape.Scene;
+namespace CatsLandscape.Scene;
 
 /// <summary>The snowballs on one hill, also those of a snowman. They can only leave it by rolling out of the picture.</summary>
 public sealed class Snowballs(Lane lane, Random random)

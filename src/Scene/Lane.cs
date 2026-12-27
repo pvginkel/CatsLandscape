@@ -1,6 +1,6 @@
 using System.Numerics;
 
-namespace SnowLandscape.Scene;
+namespace CatsLandscape.Scene;
 
 /// <summary>One hill at a fixed distance from the viewer: the shape of its bare ground and the snow on it.</summary>
 public sealed class Lane

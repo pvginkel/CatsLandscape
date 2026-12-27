@@ -1,15 +1,15 @@
 using System.Runtime.InteropServices;
+using CatsLandscape.Desktop;
+using CatsLandscape.Scene;
 using Microsoft.Win32;
-using SnowLandscape.Desktop;
-using SnowLandscape.Scene;
 
-namespace SnowLandscape;
+namespace CatsLandscape;
 
 /// <summary>The tray icon with its menu.</summary>
 internal sealed class TrayApp : ApplicationContext
 {
     private const string AutostartKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
-    private const string AutostartName = "SnowLandscape";
+    private const string AutostartName = "CatsLandscape";
 
     private readonly Settings _settings = Settings.Load();
     private readonly NotifyIcon _tray;
@@ -32,7 +32,7 @@ internal sealed class TrayApp : ApplicationContext
         _tray = new NotifyIcon
         {
             Icon = CreateIcon(),
-            Text = "SnowLandscape",
+            Text = "CatsLandscape",
             ContextMenuStrip = _menu,
             Visible = true
         };
@@ -176,7 +176,7 @@ internal sealed class TrayApp : ApplicationContext
 
         public SystemWatcher()
         {
-            CreateHandle(new CreateParams { Caption = "SnowLandscape control" });
+            CreateHandle(new CreateParams { Caption = "CatsLandscape control" });
             _registration = Native.RegisterPowerSettingNotification(Handle, ConsoleDisplayState, 0);
         }
 

@@ -1,6 +1,6 @@
 using System.Numerics;
 
-namespace SnowLandscape.Scene;
+namespace CatsLandscape.Scene;
 
 /// <summary>A lying flake as it is saved. Height counts grid cells from the ground.</summary>
 public readonly record struct LyingFlake(int Column, int Height, int Size);

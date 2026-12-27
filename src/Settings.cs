@@ -1,8 +1,8 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
-using SnowLandscape.Scene;
+using CatsLandscape.Scene;
 
-namespace SnowLandscape;
+namespace CatsLandscape;
 
 /// <summary>The choices made in the tray menu, kept in a file next to the program.</summary>
 internal sealed class Settings

@@ -1,6 +1,6 @@
 using System.Numerics;
 
-namespace SnowLandscape.Scene;
+namespace CatsLandscape.Scene;
 
 // What a cat does when it builds a snowman together with another one. It does one piece of work at a
 // time, with a rest after it, and then looks again what still has to be done.

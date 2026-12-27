@@ -1,8 +1,8 @@
 using System.Diagnostics;
 using System.Numerics;
-using SnowLandscape.Scene;
+using CatsLandscape.Scene;
 
-namespace SnowLandscape.Render;
+namespace CatsLandscape.Render;
 
 public enum MouseMove
 {

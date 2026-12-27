@@ -1,7 +1,7 @@
 using System.Numerics;
 using System.Runtime.InteropServices;
 
-namespace SnowLandscape.Scene;
+namespace CatsLandscape.Scene;
 
 /// <summary>A ball as it is saved, with its place counted in columns, and per flake its place in the ball.</summary>
 /// <param name="Age">For how many seconds it has been loose.</param>

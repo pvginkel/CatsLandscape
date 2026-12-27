@@ -1,9 +1,9 @@
 using System.Runtime.InteropServices;
-using SnowLandscape.Desktop;
-using SnowLandscape.Render;
-using SnowLandscape.Scene;
+using CatsLandscape.Desktop;
+using CatsLandscape.Render;
+using CatsLandscape.Scene;
 
-namespace SnowLandscape;
+namespace CatsLandscape;
 
 /// <summary>
 /// What is on the desktop: snow on the ticked monitors, and the normal wallpaper on the others.

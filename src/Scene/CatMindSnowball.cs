@@ -1,6 +1,6 @@
 using System.Numerics;
 
-namespace SnowLandscape.Scene;
+namespace CatsLandscape.Scene;
 
 // What a cat does with snowballs: it makes one and rolls it over the hill, and plays with one that lies there.
 public sealed partial class CatMind

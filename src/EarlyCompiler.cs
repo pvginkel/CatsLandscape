@@ -1,8 +1,8 @@
 using System.Reflection;
 using System.Runtime.CompilerServices;
-using SnowLandscape.Scene;
+using CatsLandscape.Scene;
 
-namespace SnowLandscape;
+namespace CatsLandscape;
 
 /// <summary>
 /// Compiles all code of the scene at the start. Otherwise that happens when a piece of code is used for the

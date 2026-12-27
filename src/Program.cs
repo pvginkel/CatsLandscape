@@ -1,8 +1,8 @@
 using System.Globalization;
-using SnowLandscape.Render;
-using SnowLandscape.Scene;
+using CatsLandscape.Render;
+using CatsLandscape.Scene;
 
-namespace SnowLandscape;
+namespace CatsLandscape;
 
 internal static class Program
 {
@@ -20,7 +20,7 @@ internal static class Program
             return;
         }
 
-        using var single = new Mutex(true, "SnowLandscape", out var isFirst);
+        using var single = new Mutex(true, "CatsLandscape", out var isFirst);
         if (!isFirst)
             return;
 

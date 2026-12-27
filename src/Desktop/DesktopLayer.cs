@@ -1,7 +1,7 @@
 using System.ComponentModel;
 using System.Runtime.InteropServices;
 
-namespace SnowLandscape.Desktop;
+namespace CatsLandscape.Desktop;
 
 /// <summary>
 /// The place between the desktop icons and the wallpaper, as laid out since Windows 11 24H2.
@@ -104,7 +104,7 @@ internal sealed class WallpaperWindow : NativeWindow, IDisposable
         // Created hidden: a layered window has no content until its opacity is set.
         CreateHandle(new CreateParams
         {
-            Caption = "SnowLandscape",
+            Caption = "CatsLandscape",
             Parent = layer.Desktop,
             Style = WsChild,
             ExStyle = (int)(Native.WsExLayered | Native.WsExTransparent) | WsExNoActivate,

@@ -1,4 +1,4 @@
-namespace SnowLandscape.Scene;
+namespace CatsLandscape.Scene;
 
 /// <param name="Firmness">Per column, or empty if it isn't known.</param>
 public sealed record SavedLane(float Shape, IReadOnlyList<LyingFlake> Flakes, IReadOnlyList<float> Firmness, IReadOnlyList<SavedBall> Balls, SavedSnowman? Snowman = null);

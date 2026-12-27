@@ -1,4 +1,4 @@
-# Snow landscape with cats: suggestions
+# CatsLandscape: suggestions
 
 An animated Windows desktop background: dark, snowing, with cats playing in the snow. The mouse stirs up the air, and the cats react to it.
 
@@ -12,12 +12,12 @@ The source is in `src`. To build the app, exit it if it is running, and run this
 dotnet publish -c Release --no-self-contained -o ../app
 ```
 
-Then start `app/SnowLandscape.exe`. It needs no installation, and keeps its settings in `settings.json` next to it. Right-click the snowflake in the tray for the menu: monitors, snowfall, pause, start with Windows, exit.
+Then start `app/CatsLandscape.exe`. It needs no installation, and keeps its settings in `settings.json` next to it. Right-click the snowflake in the tray for the menu: monitors, snowfall, pause, start with Windows, exit.
 
 To check a change to the look without waiting for snow to pile up, let it draw a picture after a number of simulated seconds:
 
 ```powershell
-../app/SnowLandscape.exe --snapshot C:\Temp\snow.png 600 normal stir
+../app/CatsLandscape.exe --snapshot C:\Temp\snow.png 600 normal stir
 ```
 
 `light`, `normal` or `heavy` sets the snowfall. `stir` adds a fast sweep of the mouse, and `push` a slow push through the nearest hill.
@@ -265,6 +265,10 @@ Known and left as it is, because it is rare or hardly visible:
 - When three loose balls lie on other hills, the builders can't begin and give up after 7 minutes.
 - A hat that a cat carries isn't saved, so after a restart they fetch a new one.
 - After a long pile, the nearest hill has more than 10 layers on average for a short time.
+
+## Later
+
+- **In spring:** the landscape changes from snow to a meadow. That is why the project is called CatsLandscape. How it should look and what the cats do there still has to be worked out.
 
 ## What has and hasn't been checked
 

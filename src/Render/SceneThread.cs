@@ -1,9 +1,9 @@
 using System.Diagnostics;
 using System.Numerics;
-using SnowLandscape.Desktop;
-using SnowLandscape.Scene;
+using CatsLandscape.Desktop;
+using CatsLandscape.Scene;
 
-namespace SnowLandscape.Render;
+namespace CatsLandscape.Render;
 
 /// <summary>
 /// Runs and draws one scene on its own thread. The thread that owns the window has to stay

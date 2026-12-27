@@ -3,14 +3,14 @@ using System.Numerics;
 using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
-using SnowLandscape.Scene;
+using CatsLandscape.Scene;
 using Vortice.D3DCompiler;
 using Vortice.Direct3D;
 using Vortice.Direct3D11;
 using Vortice.DXGI;
 using Vortice.Mathematics;
 
-namespace SnowLandscape.Render;
+namespace CatsLandscape.Render;
 
 /// <summary>Draws a scene with Direct3D 11, either into a window or into a bitmap.</summary>
 public sealed unsafe class Renderer : IDisposable

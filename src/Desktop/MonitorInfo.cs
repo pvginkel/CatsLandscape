@@ -1,6 +1,6 @@
 using System.Runtime.InteropServices;
 
-namespace SnowLandscape.Desktop;
+namespace CatsLandscape.Desktop;
 
 /// <param name="Id">Stays the same when Windows renumbers the monitors.</param>
 /// <param name="Bounds">The whole monitor, in real pixels.</param>

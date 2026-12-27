@@ -1,6 +1,6 @@
 using System.Numerics;
 
-namespace SnowLandscape.Scene;
+namespace CatsLandscape.Scene;
 
 /// <summary>
 /// The hat of a snowman. A cat can carry it, it can fall, and then it lies on the snow for a while.

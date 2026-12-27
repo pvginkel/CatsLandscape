@@ -1,6 +1,6 @@
 using System.Runtime.InteropServices;
 
-namespace SnowLandscape.Desktop;
+namespace CatsLandscape.Desktop;
 
 internal static partial class Native
 {

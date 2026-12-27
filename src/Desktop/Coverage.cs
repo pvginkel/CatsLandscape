@@ -1,4 +1,4 @@
-namespace SnowLandscape.Desktop;
+namespace CatsLandscape.Desktop;
 
 /// <summary>Finds out which monitors have their desktop completely hidden by one window.</summary>
 internal static class Coverage

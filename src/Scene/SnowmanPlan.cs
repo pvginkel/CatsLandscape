@@ -1,4 +1,4 @@
-namespace SnowLandscape.Scene;
+namespace CatsLandscape.Scene;
 
 /// <summary>
 /// The snowman that the cats build together: on which hill, at which place, with which balls, and who

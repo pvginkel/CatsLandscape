@@ -1,6 +1,6 @@
 using System.Numerics;
 
-namespace SnowLandscape.Scene;
+namespace CatsLandscape.Scene;
 
 /// <summary>Snow that a cat throws up on one hill. It flies in an arc and lands on that hill again.</summary>
 public sealed class FlyingSnow(Lane lane)
