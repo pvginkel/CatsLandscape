@@ -120,7 +120,8 @@ public sealed class SnowScene
         {
             AddFlakes(i, dt);
             MoveFlakes(i, dt);
-            Lanes[i].Flying.Update(dt);
+            var lane = i;
+            Lanes[i].Flying.Update(dt, (position, size, side) => _cats.Exists(p => p.LaneIndex == lane && p.IsResting && p.TryCatch(position, size, side)));
             Lanes[i].Snow.Update(dt);
         }
         foreach (var cat in _cats)

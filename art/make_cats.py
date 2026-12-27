@@ -19,6 +19,8 @@ LEFT, GROUND = 4, 32  # Where a frame of the sheet starts in a frame of the pack
 HERE = Path(__file__).parent
 PACK = HERE / 'pet-cats-pack'
 CLEAR = (0, 0, 0, 0)
+BLACK_CAT = 2
+RIM = (104, 114, 135, 255)
 
 
 def blank():
@@ -63,6 +65,20 @@ def upside_down(image):
     """Turned over, resting on the ground."""
     result = image.transpose(Image.Transpose.FLIP_TOP_BOTTOM)
     return moved(result, 0, GROUND - result.getbbox()[3])
+
+
+def lit_from_above(image):
+    """The background is as dark as the black cat: its fur gets a bit lighter, and light falls on it from above."""
+    result = image.copy()
+    for x in range(image.width):
+        is_covered = False
+        for y in range(image.height):
+            red, green, blue, alpha = image.getpixel((x, y))
+            # Not the eyes and the mouth.
+            if alpha and max(red, green, blue) < 75:
+                result.putpixel((x, y), (red + 11, green + 13, blue + 19, 255) if is_covered else RIM)
+            is_covered |= alpha > 0
+    return result
 
 
 class Cat:
@@ -258,6 +274,8 @@ def main():
     for block, moves in enumerate(cats):
         for row, (name, frames) in enumerate(moves):
             for column, frame in enumerate(frames):
+                if block + 1 == BLACK_CAT:
+                    frame = lit_from_above(frame)
                 box = frame.getbbox()
                 if box[0] < LEFT or box[2] > LEFT + WIDTH or box[1] < GROUND - HEIGHT or box[3] > GROUND:
                     raise SystemExit(f'cat {block + 1}, {name} {column} does not fit: {box}')

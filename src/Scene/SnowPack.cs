@@ -169,18 +169,25 @@ public sealed class SnowPack
         UpdateCover(dt);
     }
 
-    /// <summary>Takes over a falling flake if it has reached the snow or the ground.</summary>
-    public bool TryLand(Vector2 position, float speed, int size)
+    /// <summary>Whether a falling flake has reached the snow or the ground here.</summary>
+    public bool IsLanding(Vector2 position)
     {
         var column = (int)MathF.Floor((position.X - _left) / _spacing);
         if (column < 0 || column >= Columns)
             return false;
         var row = (int)MathF.Floor((_bottom - position.Y) / _spacing);
-        if (row > _top[column] || row == _top[column] && position.Y < CentreY(row))
+        return row < _top[column] || row == _top[column] && position.Y >= CentreY(row);
+    }
+
+    /// <summary>Takes over a falling flake if it has reached the snow or the ground.</summary>
+    public bool TryLand(Vector2 position, float speed, int size)
+    {
+        if (!IsLanding(position))
             return false;
 
         // Blown into the side of a pile, it takes the first free place upwards.
-        row = Math.Max(row, _floor[column]);
+        var column = (int)MathF.Floor((position.X - _left) / _spacing);
+        var row = Math.Max((int)MathF.Floor((_bottom - position.Y) / _spacing), _floor[column]);
         while (row < Rows && _cells[Cell(column, row)] != 0)
             row++;
         if (row < Rows)

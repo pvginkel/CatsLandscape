@@ -33,7 +33,8 @@ public sealed class FlyingSnow(Lane lane)
         return new Vector2((to.X - from.X) / time, -up);
     }
 
-    public void Update(float dt)
+    /// <param name="tryCatch">Whether a cat catches a flake at this place, of this size, that goes to this side.</param>
+    public void Update(float dt, Func<Vector2, int, int, bool> tryCatch)
     {
         for (var i = _flakes.Count - 1; i >= 0; i--)
         {
@@ -44,9 +45,12 @@ public sealed class FlyingSnow(Lane lane)
             _flakes[i] = flake;
 
             // On its way up it is in front of the snow, not in it.
-            if (flake.Velocity.Y < 0 || !lane.Snow.TryLand(flake.Position, flake.Velocity.Length(), flake.Size))
+            if (flake.Velocity.Y < 0)
                 continue;
-            if (flake.IsPacked)
+            var isCaught = tryCatch(flake.Position, flake.Size, Math.Sign(flake.Velocity.X));
+            if (!isCaught && !lane.Snow.TryLand(flake.Position, flake.Velocity.Length(), flake.Size))
+                continue;
+            if (flake.IsPacked && !isCaught)
                 lane.Snow.MakeFirmer(lane.Snow.GetColumn(flake.Position.X));
             _flakes[i] = _flakes[^1];
             _flakes.RemoveAt(_flakes.Count - 1);

@@ -20,11 +20,23 @@ public sealed class Cat
     private const float Unseen = CatArt.Width / 2 + 2;
     // Snow on its back is on the same grid as the snow on the ground: two pixels per flake.
     private const int BackColumns = CatArt.Width / 2;
+    // About as fast as snow falls, in cat pixels per second.
+    private const float SlipSpeed = 25;
+
+    /// <summary>A flake that found no room on its back and slides off.</summary>
+    private struct Slipping
+    {
+        public Vector2 Position;
+        public float FallSpeed;
+        public int Side;
+        public int Size;
+    }
 
     private readonly SnowScene _scene;
     private readonly Random _random;
     private readonly int _look;
     private readonly List<(int Column, int Size)> _onBack = [];
+    private readonly List<Slipping> _slipping = [];
     private float _moveTime;
     private float _rate;
     private int _pose = -1;
@@ -86,6 +98,10 @@ public sealed class Cat
     /// <summary>For how long it has been doing the current move.</summary>
     public float MoveSeconds { get; private set; }
     public int SnowOnBack => _onBack.Count;
+    public int SnowSlipping => _slipping.Count;
+    /// <summary>Sitting or lying still, right on the snow. Nothing can fall on the ground under it then.</summary>
+    public bool IsResting => !IsInAir && Speed == 0
+        && Move is (CatMove.LieDown or CatMove.Loaf or CatMove.Sleep or CatMove.WashBelly or CatMove.Sit or CatMove.Wash or CatMove.Itch or CatMove.Tap);
 
     /// <summary>What can be seen of it: during a turn, it from the front.</summary>
     private (CatMove Move, int Frame) Drawing => _untilTurned > 0 ? (CatMove.Turn, 0) : (Move, Frame);
@@ -157,6 +173,9 @@ public sealed class Cat
         var (left, right) = (Cover(x - HalfBody * Pixel), Cover(x + HalfBody * Pixel));
         // On top of a narrow pile it stands on the pile, not around it.
         var y = MathF.Min((left + right) / 2, Cover(x) + 2 * Pixel);
+        // The snow next to a cat that lies for long gets higher than the snow under it. It doesn't hang between the two.
+        if (IsResting)
+            y = MathF.Max(y, (y + Cover(x)) / 2);
         // On snow that is steeper than the cat it stands a bit deeper, so that no paw hangs in the air.
         var slope = (right - left) / (2 * HalfBody * Pixel);
         var sink = Sink + 0.5f * HalfBody * MathF.Max(0, MathF.Abs(slope) - Steepest);
@@ -190,6 +209,7 @@ public sealed class Cat
         }
         Tilt(dt);
         LoseSnow(dt);
+        MoveSlipping(dt);
     }
 
     private void Tilt(float dt)
@@ -231,8 +251,11 @@ public sealed class Cat
         {
             _untilFlatten = 0.12f;
             var (from, to) = (Lane.Snow.GetColumn(x - 8 * Pixel), Lane.Snow.GetColumn(x + 8 * Pixel));
-            Lane.Snow.Flatten(from, to, 60 * Pixel);
             Lane.Snow.Trample(from, to);
+            // A cat that lies down evens out the snow under all of it, so that its head doesn't stick out over an edge.
+            if (IsResting)
+                (from, to) = GetCovered();
+            Lane.Snow.Flatten(from, to, 60 * Pixel);
         }
 
         _walked += MathF.Abs(step) / Pixel;
@@ -298,19 +321,31 @@ public sealed class Cat
         return Enumerable.Range(2, 6).All(p => Lane.Snow.GetLayers(Math.Clamp(column + p * Facing, 0, Lane.Snow.Columns - 1)) < layers + 9);
     }
 
-    /// <summary>A flake lands on the back of a cat that sits still. Without room for more, it slides off.</summary>
-    public bool TryCatch(Vector2 position, int size)
+    /// <summary>
+    /// A flake lands on the back of a cat that keeps still. Without room for more, it slides off.
+    /// While the cat sits or lies, that goes for every flake that comes down where it is.
+    /// </summary>
+    /// <param name="side">-1 or 1 for a flake that already goes to that side, or 0.</param>
+    public bool TryCatch(Vector2 position, int size, int side = 0)
     {
-        if (IsInAir || Speed != 0 || Move is not (CatMove.Idle or CatMove.Sit or CatMove.Loaf or CatMove.Sleep))
+        if (IsInAir || Speed != 0 || !IsResting && Move != CatMove.Idle || MathF.Abs(position.X - Position.X) > (CatArt.Width / 2 + 2) * Pixel)
             return false;
-        var x = (position.X - Position.X) / Pixel * Facing + CatArt.Width / 2;
-        if (x is < 0 or >= CatArt.Width || !HasBack((int)x / 2))
+        var column = GetBackColumn(position.X);
+        var isCovered = IsResting && Covers(position.X);
+        if (!isCovered && !HasBack(column))
             return false;
-        var column = (int)x / 2;
-        var top = GetPlaceOnBack(column, CountOnBack(column)).Y;
-        if (position.Y < top || position.Y > top + 4 * Pixel)
+        var top = GetTop(column);
+        var isOnTop = position.Y >= top && position.Y <= top + 4 * Pixel;
+        // The snow next to it can be higher than its tail.
+        if (!isOnTop && !(isCovered && (position.Y > top || Lane.Snow.IsLanding(position))))
             return false;
-        if (!TryPutOnBack(column, size, Move switch { CatMove.Sleep => 4, CatMove.Loaf => 3, _ => 2 }))
+
+        if (isOnTop && HasBack(column) && Move is (CatMove.Idle or CatMove.Sit or CatMove.Loaf or CatMove.Sleep)
+            && TryPutOnBack(column, size, Move switch { CatMove.Sleep => 4, CatMove.Loaf => 3, _ => 2 }))
+            return true;
+        if (isCovered)
+            Slip(position, size, side);
+        else
             Lane.Flying.Throw(position, new Vector2(position.X < Position.X ? -45 : 45, -15) * Pixel, size);
         return true;
     }
@@ -373,6 +408,12 @@ public sealed class Cat
                 break;
             target[count++] = toDot(GetPlaceOnBack(column, layers[column]++), size);
         }
+        foreach (var flake in _slipping)
+        {
+            if (count == target.Length)
+                break;
+            target[count++] = toDot(flake.Position, flake.Size);
+        }
         return count;
     }
 
@@ -380,6 +421,30 @@ public sealed class Cat
 
     private bool HasBack(int column) => GetBack(column) >= 3;
     private int CountOnBack(int column) => _onBack.Count(p => p.Column == column);
+
+    /// <summary>The column of the drawing at this X on the screen.</summary>
+    private int GetBackColumn(float x) => (int)MathF.Floor(((x - Position.X) / Pixel * Facing + CatArt.Width / 2) / 2);
+
+    /// <summary>Where the next flake on this column of its back would lie.</summary>
+    private float GetTop(int column) => GetPlaceOnBack(column, CountOnBack(column)).Y;
+
+    /// <summary>The first and last column of the snow on the ground that it is in front of.</summary>
+    private (int From, int To) GetCovered()
+    {
+        var (first, last) = (0, CatArt.Width - 1);
+        while (first < last && CatArt.GetHeight(_look, Move, Frame, first) == 0)
+            first++;
+        while (last > first && CatArt.GetHeight(_look, Move, Frame, last) == 0)
+            last--;
+        var (left, right) = Facing > 0 ? (first, last + 1) : (CatArt.Width - 1 - last, CatArt.Width - first);
+        return (Lane.Snow.GetColumn(Position.X + (left - CatArt.Width / 2 + 0.1f) * Pixel), Lane.Snow.GetColumn(Position.X + (right - CatArt.Width / 2 - 0.1f) * Pixel));
+    }
+
+    private bool Covers(float x)
+    {
+        var (column, (from, to)) = (Lane.Snow.GetColumn(x), GetCovered());
+        return column >= from && column <= to;
+    }
 
     private Vector2 GetPlaceOnBack(int column, int layer)
     {
@@ -397,8 +462,57 @@ public sealed class Cat
             // It also drops where the cat isn't any more, now that it sits or lies differently.
             if (HasBack(_onBack[i].Column) && _random.NextSingle() >= part)
                 continue;
-            Lane.Flying.Throw(GetPlaceOnBack(_onBack[i].Column, 0), new Vector2(Velocity.X * (IsInAir ? 0.4f : 0), 0), _onBack[i].Size);
+            var (place, size) = (GetPlaceOnBack(_onBack[i].Column, 0), _onBack[i].Size);
             _onBack.RemoveAt(i);
+            if (IsResting && Covers(place.X))
+                Slip(place, size, 0);
+            else
+                Lane.Flying.Throw(place, new Vector2(Velocity.X * (IsInAir ? 0.4f : 0), 0), size);
+        }
+    }
+
+    /// <summary>Lets a flake slide off, to the side where the least is in its way, or else to the nearest one.</summary>
+    private void Slip(Vector2 position, int size, int side)
+    {
+        var (from, to) = GetCovered();
+        float Climb(int way) => (way < 0 ? from == 0 : to == Lane.Snow.Columns - 1) ? float.MaxValue : MathF.Max(0, position.Y - GetTopAhead(position.X, way));
+        var (left, right) = (Climb(-1), Climb(1));
+        if (side == 0 || (side < 0 ? left : right) == float.MaxValue)
+            side = left < right || left == right && position.X < Position.X ? -1 : 1;
+        _slipping.Add(new Slipping { Position = position, Side = side, Size = size });
+    }
+
+    /// <summary>Y of the highest point that a sliding flake still has to pass, up to the snow next to the cat.</summary>
+    private float GetTopAhead(float x, int side)
+    {
+        var top = float.MaxValue;
+        for (var isCovered = true; isCovered; x += side * 2 * Pixel)
+        {
+            isCovered = Covers(x) && x > Lane.Left && x < Lane.Right;
+            top = MathF.Min(top, MathF.Min(isCovered ? GetTop(GetBackColumn(x)) : float.MaxValue, Lane.Snow.GetCover(x) - Pixel));
+        }
+        return top;
+    }
+
+    /// <summary>What slides off never goes up again, and falls down as soon as it is past the cat.</summary>
+    private void MoveSlipping(float dt)
+    {
+        for (var i = _slipping.Count - 1; i >= 0; i--)
+        {
+            var flake = _slipping[i];
+            flake.Position.X += flake.Side * SlipSpeed * Pixel * dt;
+            if (!IsResting || !Covers(flake.Position.X))
+            {
+                Lane.Flying.Throw(flake.Position, new Vector2(flake.Side * SlipSpeed * Pixel, flake.FallSpeed), flake.Size);
+                _slipping.RemoveAt(i);
+                continue;
+            }
+            flake.FallSpeed += Lane.Flying.Gravity * dt;
+            var (y, top) = (flake.Position.Y + flake.FallSpeed * dt, GetTopAhead(flake.Position.X, flake.Side));
+            if (y >= top)
+                (y, flake.FallSpeed) = (MathF.Max(flake.Position.Y, top), 0);
+            flake.Position.Y = y;
+            _slipping[i] = flake;
         }
     }
 }
