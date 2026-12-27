@@ -2,7 +2,7 @@
 
 An animated Windows desktop background: dark, snowing, with cats playing in the snow. The mouse stirs up the air, and the cats react to it.
 
-Status on 27 December 2026: the desktop layer, the tray menu and the snow are built, and the snow is approved apart from small changes. Next step: the first cat (section 2, and "Cats and the mouse" in section 3).
+Status on 27 December 2026: everything in the build order is built, up to and including the snowman. Still to do: the test round, and then the fine tuning from the "Maybe" list.
 
 ## Running it
 
@@ -24,7 +24,7 @@ To check a change to the look without waiting for snow to pile up, let it draw a
 
 ## Recommendation in short
 
-- **Scene:** layered depth. The cats are flat sprites, but the ground runs from near to far, so they can trot into the background and play in groups further away. A few props to jump on cover the platform idea.
+- **Scene:** layered depth. The cats are flat sprites, but the ground runs from near to far, so cats play near and far. A few props to jump on cover the platform idea.
 - **Cats:** pixel art, starting from a free pack of six cats. We draw the missing snow moves ourselves.
 - **Program:** one small C# app that draws behind the desktop icons, with a tray menu to choose monitors.
 - **First step:** prove the "behind the icons" part on this PC, because everything else depends on it. Done, it works.
@@ -44,6 +44,9 @@ To check a change to the look without waiting for snow to pile up, let it draw a
 - The snow is still there after a restart.
 - A fast mouse gives a breeze. A slow one in the snow is like a flake dragged through it: the snow closes behind it, and only going back and forth on purpose changes a pile.
 - A resting mouse attracts the cats after a few seconds. If it hangs too high, they pile up snow to reach it, however long that takes.
+- There is more than one cat. They are quiet most of the time.
+- A cat stands on top of the top layer of snow, and is drawn in front of its own hill. Snow that falls on a lying cat stays on it, and not under it.
+- A cat never changes hill in sight. It walks out of the picture and comes in again on another hill.
 - No interaction with other windows.
 - It runs on the monitor with the taskbar. A right-click menu on the tray icon has a checkbox per monitor, and by default only the taskbar monitor is ticked.
 
@@ -64,9 +67,9 @@ How it would look:
 
 - The bottom 30% or so of the screen is ground, seen slightly from above, in four lanes from near to far (the sketch shows three).
 - Far lanes are smaller and dimmer. Snow also falls at different depths, so near flakes are larger and faster.
-- Cats switch lanes by trotting diagonally up or down a slope.
+- Cats stay on their hill. To get to another one they walk out of the picture and in again.
 - Pixel art only looks clean at whole-number sizes, so each lane has a fixed one. At 4K, a 20×14 pixel cat is drawn at 8×, 6×, 5× and 4×, which makes it 160 pixels wide up close and 80 far away.
-- Two or three props, such as a tree stump, a fence and a log, collect snow and give the cats something to jump on.
+- Not built: two or three props, such as a tree stump, a fence and a log, collect snow and give the cats something to jump on.
 - The nearest ground line sits above the taskbar, so nothing plays out behind it.
 
 ## 2. The cats
@@ -80,21 +83,34 @@ How it would look:
 | [Catset by seethingswarm](https://seethingswarm.itch.io/catset) | Five cats with 23 animations, including jump, sneak, dash and climb. Costs $14.99 or more. Worth a look if you want better jumping without drawing it. |
 | Drawn from scratch | Full control, but a convincing four-legged walk is hard to draw. Not where I'd start. |
 
-Pet Cats Pack has no snow moves, so we would add these in the same style: crouch and wiggle, pounce, roll, shake off snow, dig, push a snowball, and bat upwards with a paw. At 20×14 pixels that is manageable.
+Pet Cats Pack has no snow moves, so we drew these in the same style: crouch and wiggle, pounce, roll, shake off snow, dig, turn round, a head in the snow, and bat with a paw.
 
-One thing to watch: the black cat will disappear against a dark background. A thin light outline, or keeping it against snow, solves that.
+The black cat would disappear against the dark background, so it has a thin light rim. The sheet with all moves is made by `art/make_cats.py` from the original pack.
 
 ### What they do
 
-**Alone:** wander, sit and watch the snow, wash, stretch, roll, dig, snap at flakes, dive head first into a drift, and curl up asleep until snow covers them. Snow builds up on a cat that sits still, and it shakes it off now and then.
+There are six cats, and usually three or four of them are in the picture. On average they are quiet 85% of the time.
 
-**Together:** chase each other, ambush a cat that isn't looking, roll a snowball that grows as it moves, and sleep in a heap.
+**Alone:** wander, sit and watch the snow, wash, stretch, roll, dig, plough, race about, snap at flakes, dive head first into a drift, and sleep until snow covers them. Snow builds up on a cat that lies still, and it shakes it off when it gets up.
 
-**The snowman:** a slow project over 10 to 20 minutes. Two cats roll the base, then the middle, then the head, and a hat goes on. It stands for a while, until another cat can't resist jumping on it.
+**Together:** chase each other, ambush a cat that isn't looking, tumble, and sleep against each other, at most three in a heap. This happens about once every two minutes when two cats are on the same hill.
 
-**Personalities:** each cat has its own mix of playful, lazy, curious and grumpy. That alone keeps six cats from looking like six copies.
+**Snowballs:** about once every six or seven minutes a cat scrapes a ball together and rolls it over the hill. It grows with the flakes it picks up, to a bit more than the height of a cat. Cats bat at a ball or pounce on it, and then it falls apart. The mouse can roll it too, slowly. One that nobody touches for 10 to 20 minutes sinks away in the snow. There are never more than two on a hill.
 
-**Pace:** quiet most of the time, with bursts of play. A background that is busy all day gets annoying, so the tray menu gets a "liveliness" setting.
+**The snowman:** a slow project over 10 to 20 minutes. Two cats roll the base, then the middle, then the head, and heave them up. One fetches a hat from outside the picture, and the other makes the face. The first one starts 4 to 10 minutes after the start, and the next one 30 to 60 minutes after the last is gone. It stands for 10 to 40 minutes, until a cat that didn't build it can't resist jumping on it. An unfinished one is still there after a restart, and they go on with it.
+
+**Characters:** each cat has its own mix of playful, lazy, curious and grumpy. Ginger is the average one, the kitten with the big ears plays most and the white one sleeps most.
+
+**Pace:** quiet most of the time, with bursts of play. A "liveliness" setting in the tray menu is possible later.
+
+### Where to adjust it
+
+- **How many cats:** `CatCount` in `SnowScene.cs`. How many are in the picture at once: `CatGroup.cs`.
+- **Characters:** `Character.cs`.
+- **What they do alone and how often:** the list in `Choose` in `CatMind.cs`.
+- **What they do together:** `CatMindTogether.cs`.
+- **Snowballs:** the numbers at the top of `Snowball.cs` and `Snowballs.cs`. How often: `StartBall` in `CatGroup.cs`.
+- **Snowman:** the numbers at the top of `SnowmanPlan.cs` (when, where, how long) and `Snowman.cs` (sizes, shoves).
 
 ## 3. Snow and mouse
 
@@ -158,7 +174,7 @@ A slow or resting mouse is also what gets their attention:
 | Moves slowly nearby | Heads turn and ears go up, then a crouch and a wiggle |
 | **Burrows through the snow** | They follow the moving bump with their eyes, stalk it, and dive in head first. They come up with snow on their head |
 | Disappears deep in the snow | They listen at the last bump and dig there |
-| Rests on the screen for a few seconds | One cat notices, then others. They walk or run towards it, also from other hills |
+| Rests on the screen for a few seconds | One cat notices, then others. They walk or run towards it. Cats on another hill walk out of the picture and come in on the hill of the mouse |
 | Hangs within reach | They stand up, bat at it and jump |
 | **Hangs too high** | They push snow into a pile under it, climb up and try again. If it is still too high, they make the pile bigger |
 | Stays there | The pile keeps growing, slowly. Reaching it can take 20 minutes, with breaks to wash, nap or argue |
@@ -231,9 +247,9 @@ Each step ends with something you can look at.
 
 1. **Desktop layer** (built): a dark window behind the icons on the right monitor, with the tray menu. Check that icons still work and that it survives an Explorer restart.
 2. **Snow** (built): falling, airflow, piling up, shifting, dragging the mouse through it, kept between runs.
-3. **One cat:** walks, sits, rolls, shakes off snow, reacts to the mouse.
-4. **Depth and more cats:** lanes, props, personalities, chasing.
-5. **Snowballs and the snowman.**
+3. **One cat** (built): walks, sits, rolls, shakes off snow, reacts to the mouse.
+4. **More cats** (built, without props): six cats with their own character, that chase and surprise each other.
+5. **Snowballs and the snowman** (built).
 6. **Test round:** one thorough round of tests over everything, instead of long tests after every step. Then the fine tuning from the "Maybe" list.
 
 ## Maybe, at the end
@@ -269,7 +285,10 @@ Known points to check or fix in step 6.
 - How long a snowman stands with six cats around, and whether it gets in the way of their games.
 - The number of dots with heavy snow and all balls: 27,668 of at most 32,768 at normal snowfall.
 - All six cats are in the picture at once a bit more often than planned (20% of the time instead of 15%), in one test run.
-- The look on a screen smaller than 4K.
+- The look on a screen smaller than 4K, and whether the hills are wide enough there to build a snowman.
+- The snowman over many runs: how long it takes, how often they give up, and whether a cat ever gets stuck.
+- A mouse that hangs still for 20 minutes while they are building, and a mouse that comes while a cat brings the hat. Is a dropped hat picked up, or do two appear?
+- A restart in every phase of the building, and whether the next snowman comes 30 to 60 minutes later.
 
 ## 6. Still open
 
@@ -282,4 +301,5 @@ Known points to check or fix in step 6.
 - **Checked on this PC, desktop layer:** the snow sits behind the icons and above the wallpaper; the other monitor keeps its own photo; both monitors ticked; a second start does nothing. After an Explorer restart the snow comes back by itself. Exiting brings back the original desktop exactly, and after a crash the next start and exit does the same.
 - **Checked on this PC, snow:** after an exit and a new start, the same hills and snow are back.
 - **Checked in a simulation:** steep piles roll out until no step is higher than one flake; no two flakes share a spot, and none keep hanging in the air; in nine minutes of snow on all hills no flake ever ended up higher; every hill stays between 5 and 10 layers on average, with light, normal and heavy snowfall; the mouse loses no flakes and leaves no holes; a fast sweep moves no lying snow; a damaged or missing snow file gives bare hills.
-- **Not checked:** how dragging through the snow feels with a real mouse, and how a shift looks in motion (only seen as separate pictures); clicking through the tray menu; pausing under a full-screen window, on lock or with the screen off.
+- **Checked in a simulation, cats:** with six cats, snowballs and a snowman no flake is lost or made; two cats finish a snowman in 10 to 14 minutes, also when the mouse interrupts them; balls and snowman are still there after saving and loading; snow files of older versions still load.
+- **Not checked:** the points in "For the test round".
