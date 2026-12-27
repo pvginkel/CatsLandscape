@@ -12,7 +12,11 @@ public enum Snowfall
 
 /// <summary>A round dot as the graphics card receives it.</summary>
 [StructLayout(LayoutKind.Sequential)]
-public readonly record struct Dot(float X, float Y, float Radius, float Opacity);
+public readonly record struct Dot(float X, float Y, float Radius, float Opacity)
+{
+    /// <summary>A disc in the colour of the background, that hides what was drawn before it.</summary>
+    public static Dot Hide(Vector2 position, float radius) => new(position.X, position.Y, radius, -1);
+}
 
 /// <summary>
 /// Everything that moves: flakes falling at several distances, the hills they land on, the wind
@@ -52,6 +56,8 @@ public sealed class SnowScene
     private Vector2 _restPlace;
     private float _firmness;
     private Lane? _touchedLane;
+    private Snowball? _pushedBall;
+    private int _pushedTo;
 
     /// <param name="groundBottom">Where the visible ground ends: the top of the taskbar, if there is one.</param>
     /// <param name="saved">Snow from an earlier run, or null to start with bare hills.</param>
@@ -74,6 +80,8 @@ public sealed class SnowScene
                 foreach (var flake in before.Flakes)
                     lane.Snow.Restore(flake);
                 lane.Snow.RestoreFirmness(before.Firmness);
+                foreach (var ball in before.Balls)
+                    lane.Balls.Restore(ball);
             }
 
             _flakes[i] = [];
@@ -111,7 +119,7 @@ public sealed class SnowScene
     public int FallingCount => _flakes.Sum(p => p.Count);
 
     public SavedSnow GetSnow() =>
-        new(Lanes.Select(p => new SavedLane(p.Shape, p.Snow.GetLying().ToList(), p.Snow.GetFirmness())).ToList());
+        new(Lanes.Select(p => new SavedLane(p.Shape, p.Snow.GetLying().ToList(), p.Snow.GetFirmness(), p.Balls.All.Select(q => q.ToSaved()).ToList())).ToList());
 
     /// <param name="mouse">The mouse position in the scene, or null while it is not over the bare desktop.</param>
     public void Update(float dt, Vector2? mouse)
@@ -127,6 +135,7 @@ public sealed class SnowScene
             var lane = i;
             Lanes[i].Flying.Update(dt, (position, size, side) => IsCaught(lane, position, size, side, true));
             Lanes[i].Snow.Update(dt);
+            Lanes[i].Balls.Update(dt);
         }
         Group.Update(dt, MouseRest);
         foreach (var cat in _cats)
@@ -142,10 +151,13 @@ public sealed class SnowScene
             if (cat.LaneIndex == lane && (!onlyResting || cat.IsResting) && cat.TryCatch(position, size, side))
                 return true;
         }
-        return false;
+        return Lanes[lane].Balls.TryCatch(position, size);
     }
 
-    /// <summary>Writes the dots of the snow that lies on one lane, and returns how many there are.</summary>
+    /// <summary>Whether there is room for another snowball on a hill.</summary>
+    public bool MayMakeBall(Lane lane) => lane.Balls.All.Count < Snowballs.Most && Lanes.Sum(p => p.Balls.All.Count) < Snowballs.MostTogether;
+
+    /// <summary>Writes the dots of the snow that lies on one lane, with the balls in front of it, and returns how many there are.</summary>
     public int WriteLyingDots(int lane, Span<Dot> target)
     {
         var count = 0;
@@ -161,7 +173,8 @@ public sealed class SnowScene
                 target[count++] = FadeOut(dot, cover);
             }
         }
-        return count + Lanes[lane].Snow.WriteDots(target[count..], (position, size) => ToDot(lane, position, size));
+        count += Lanes[lane].Snow.WriteDots(target[count..], (position, size) => ToDot(lane, position, size));
+        return count + Lanes[lane].Balls.WriteDots(target[count..], (position, size) => ToDot(lane, position, size));
     }
 
     /// <summary>The same for all other snow: what falls, what a cat throws up and what lies on its back.</summary>
@@ -257,12 +270,41 @@ public sealed class SnowScene
         // It gets firm in a moment, so that a mouse braking on its way to the taskbar leaves no marks.
         _firmness += (wanted - _firmness) * (1 - MathF.Exp(-dt / (wanted < _firmness ? 0.05f : 0.25f)));
 
+        PushBall();
         var lane = _mouse is { } mouse && _firmness > 0.3f ? FindTouchedLane(mouse) : null;
         if (lane != _touchedLane)
             _touchedLane?.Snow.Drag(default, 0, default);
         _touchedLane = lane;
         lane?.Snow.Drag(_mouse!.Value, GetReach(lane) * _firmness, _mouseVelocity);
     }
+
+    /// <summary>A slow mouse that runs into a ball from the side pushes it along.</summary>
+    private void PushBall()
+    {
+        if (_mouse is not { } mouse || _firmness <= 0.3f)
+        {
+            _pushedBall = null;
+            return;
+        }
+
+        if (_pushedBall is not { IsGone: false } || !IsTouching(_pushedBall, mouse))
+        {
+            // Nearer hills hide what is behind them.
+            var lane = Array.FindLastIndex(Lanes, p => p.Balls.All.Any(q => IsTouching(q, mouse)));
+            _pushedBall = lane >= 0 && mouse.Y < GetNearerCover(lane, mouse.X) ? Lanes[lane].Balls.All.First(p => IsTouching(p, mouse)) : null;
+            _pushedTo = 0;
+        }
+        if (_pushedBall is not { } ball)
+            return;
+        // Once it is inside of it the mouse has to come from behind.
+        if (_pushedTo == 0 && MathF.Abs(_mouseVelocity.X) > 20 * _scale && (ball.Position.X - mouse.X) * _mouseVelocity.X > 0)
+            _pushedTo = MathF.Sign(_mouseVelocity.X);
+        var aside = mouse.Y - ball.Position.Y;
+        if (_pushedTo != 0)
+            ball.Push(mouse.X + _pushedTo * MathF.Sqrt(MathF.Max(0, ball.Radius * ball.Radius - aside * aside)), _pushedTo);
+    }
+
+    private bool IsTouching(Snowball ball, Vector2 mouse) => Vector2.Distance(ball.Position, mouse) < ball.Radius + 3 * _scale;
 
     /// <summary>How far the mouse reaches into the snow around it: about one flake.</summary>
     private static float GetReach(Lane lane) => 0.9f * lane.Spacing;

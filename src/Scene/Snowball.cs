@@ -1,0 +1,423 @@
+using System.Numerics;
+
+namespace SnowLandscape.Scene;
+
+/// <summary>A ball as it is saved, with its place counted in columns, and per flake its place in the ball.</summary>
+public sealed record SavedBall(float Column, float Angle, float Untouched, IReadOnlyList<(int Place, int Size)> Flakes);
+
+/// <summary>
+/// A ball of real flakes on top of the snow of one hill. They are packed twice as close as in the
+/// snow, in rings around the middle. When the ball rolls the flakes move along their ring by whole
+/// places, so they always are at whole cat pixels from the middle.
+/// </summary>
+public sealed class Snowball
+{
+    /// <summary>In flakes: about 3 and 9 grid cells across.</summary>
+    public const int Smallest = 14;
+    public const int Largest = 127;
+
+    private const int NoFlake = -1;
+    private const float RingWidth = 1.414f;
+    // The snow under it isn't level. It sinks this far into the highest part of it, in cat pixels.
+    private const float DeepestSink = 2.5f;
+    // Slopes at which it starts to roll by itself, and at which it comes to rest again.
+    private const float Steep = 0.42f;
+    private const float Gentle = 0.22f;
+    // Part of the gravity that makes it roll. The rest turns it round.
+    private const float Pull = 0.7f;
+    // In cat pixels per second.
+    private const float Fastest = 75;
+    private const float FastestPush = 130;
+    private const float FastestRelease = 45;
+    // Seconds between two flakes of a ball that nobody wants any more.
+    private const float SinkSeconds = 0.15f;
+
+    // Every other cat pixel around the middle, per ring in the direction in which the ball turns when it rolls to the right.
+    private static readonly (int X, int Y)[][] Rings = MakeRings(10);
+
+    private struct Held
+    {
+        public int Size;
+        /// <summary>How far it still is from its place.</summary>
+        public Vector2 Offset;
+    }
+
+    private readonly Lane _lane;
+    private readonly Random _random;
+    private readonly Held[][] _held;
+    private float _angle;
+    private float _fallSpeed;
+    private int _column = -1;
+    private int _shiftsSeen;
+    private float _untilSinks;
+    private (float X, int Side)? _push;
+
+    /// <param name="x">Where its middle is.</param>
+    public Snowball(Lane lane, float x, Random random)
+    {
+        _lane = lane;
+        _random = random;
+        _held = Rings.Select(p => Enumerable.Repeat(new Held { Size = NoFlake }, p.Length).ToArray()).ToArray();
+        _shiftsSeen = lane.Snow.ShiftCount;
+        KeepSeconds = (10 + 10 * random.NextSingle()) * 60;
+        Position = new Vector2(x, GetRest(x));
+    }
+
+    /// <summary>The middle, on the screen.</summary>
+    public Vector2 Position { get; private set; }
+    /// <summary>In cat pixels per second, to the right.</summary>
+    public float Speed { get; private set; }
+    /// <summary>The number of flakes in it.</summary>
+    public int Count { get; private set; }
+    /// <summary>On the screen.</summary>
+    public float Radius => MathF.Max(1, MathF.Sqrt(2 * Count / MathF.PI)) * _lane.PixelSize;
+    /// <summary>With this many flakes it doesn't take up any more.</summary>
+    public int MostFlakes { get; set; } = Largest;
+    /// <summary>For how many seconds nobody has touched it.</summary>
+    public float Untouched { get; private set; }
+    /// <summary>When nobody touches it for this long, it sinks away into the snow.</summary>
+    public float KeepSeconds { get; set; }
+    /// <summary>Whether it has fallen apart.</summary>
+    public bool IsGone { get; private set; }
+
+    private bool IsSinking => Untouched > KeepSeconds;
+
+    public void Update(float dt)
+    {
+        Untouched += dt;
+        var part = MathF.Exp(-dt / 0.07f);
+        foreach (var ring in _held)
+        {
+            for (var i = 0; i < ring.Length; i++)
+                ring[i].Offset = ring[i].Offset.LengthSquared() < 0.25f ? default : ring[i].Offset * part;
+        }
+
+        FeelShift();
+        Move(dt);
+        Fall(dt);
+        // One that a cat has hardly begun doesn't stay either.
+        if (IsSinking || Count < Smallest && Untouched > 6)
+            SinkIn(dt);
+    }
+
+    /// <summary>Pushes it to a place, as fast as it can get there. It has to be called for every step.</summary>
+    /// <param name="side">1 for a push to the right, -1 to the left. It never pulls.</param>
+    public void Push(float x, int side)
+    {
+        if ((x - Position.X) * side <= 0)
+            return;
+        _push = (x, side);
+        Untouched = 0;
+    }
+
+    /// <summary>Gives it a knock, so that it rolls on by itself for a bit.</summary>
+    /// <param name="speed">In cat pixels per second, to the right.</param>
+    public void Hit(float speed)
+    {
+        Speed = speed;
+        Untouched = 0;
+    }
+
+    /// <summary>Takes up a flake, at a free place close to where it comes from.</summary>
+    public void Add(Vector2 from, int size)
+    {
+        var first = Array.FindIndex(_held, p => p.Any(q => q.Size == NoFlake));
+        if (first < 0)
+            return;
+        // What is still missing further in is filled once that side comes past.
+        var reach = 1.4f * Radius + 2 * _lane.PixelSize;
+        var (ring, place) = (first, FindRoom(first, from));
+        if (first + 1 < _held.Length && Vector2.Distance(GetPlace(first, place), from) > reach && FindRoom(first + 1, from) is var next && next >= 0)
+            (ring, place) = (first + 1, next);
+        _held[ring][place] = new Held { Size = size, Offset = from - GetPlace(ring, place) };
+        Count++;
+    }
+
+    /// <summary>Lets it know that somebody is busy with it.</summary>
+    public void Touch() => Untouched = 0;
+
+    /// <summary>
+    /// A flake that comes down on the ball sticks to it, and makes one at the bottom stay behind in the
+    /// snow. So the ball stays as large as it is, and the snow under it gets higher just like the snow around it.
+    /// </summary>
+    public bool TryCatch(Vector2 position, int size)
+    {
+        if (Count == 0 || Vector2.Distance(position, Position) > Radius)
+            return false;
+        var old = Swap(FindFlake(position), new Held { Size = size });
+        LeaveBehind(old.Size, 0);
+        return true;
+    }
+
+    /// <summary>Lets go of all flakes. They fly off, fall down and lie in the snow again.</summary>
+    /// <param name="velocity">Of all of them, in cat pixels per second.</param>
+    /// <param name="spread">How fast they fly apart, in cat pixels per second.</param>
+    public void FallApart(Vector2 velocity, float spread)
+    {
+        ForAll((ring, place) =>
+        {
+            var from = GetPlace(ring, place) + _held[ring][place].Offset;
+            var outward = (from - Position) / Radius * (0.4f + 0.9f * _random.NextSingle());
+            _lane.Flying.Throw(from, (velocity * (0.6f + 0.8f * _random.NextSingle()) + spread * outward) * _lane.PixelSize, _held[ring][place].Size);
+            _held[ring][place].Size = NoFlake;
+        });
+        Count = 0;
+        IsGone = true;
+    }
+
+    /// <summary>First a disc that hides what is behind it, and then the flakes.</summary>
+    public int WriteDots(Span<Dot> target, Func<Vector2, int, Dot> toDot)
+    {
+        if (target.Length <= Count || Count == 0)
+            return 0;
+        var middle = GetDrawnMiddle();
+        // A dark edge all around, but it doesn't hide the snow that the ball lies on.
+        target[0] = Dot.Hide(middle - new Vector2(0, 0.4f * _lane.PixelSize), Radius + 0.7f * _lane.PixelSize);
+        var count = 1;
+        for (var ring = 0; ring < _held.Length; ring++)
+        {
+            for (var place = 0; place < _held[ring].Length; place++)
+            {
+                if (_held[ring][place] is { Size: not NoFlake } flake)
+                    target[count++] = toDot(GetPlace(ring, place) - Position + middle + flake.Offset, flake.Size);
+            }
+        }
+        return count;
+    }
+
+    public SavedBall ToSaved()
+    {
+        var flakes = new List<(int Place, int Size)>();
+        ForAll((ring, place) => flakes.Add((_held.Take(ring).Sum(p => p.Length) + place, _held[ring][place].Size)));
+        return new SavedBall((Position.X - _lane.Left) / _lane.Spacing, _angle, Untouched, flakes);
+    }
+
+    /// <summary>Makes a saved ball again. Skips flakes whose place doesn't exist or is taken.</summary>
+    public static Snowball Restore(Lane lane, SavedBall saved, Random random)
+    {
+        var ball = new Snowball(lane, lane.Left + saved.Column * lane.Spacing, random) { _angle = MathF.Abs(saved.Angle) % MathF.Tau, Untouched = MathF.Max(0, saved.Untouched) };
+        foreach (var (index, size) in saved.Flakes)
+        {
+            var (ring, place) = (0, index);
+            while (ring < Rings.Length && place >= Rings[ring].Length)
+                place -= Rings[ring++].Length;
+            if (place < 0 || ring == Rings.Length || ball._held[ring][place].Size != NoFlake)
+                continue;
+            ball._held[ring][place].Size = Math.Clamp(size, FlakeSize.Smallest, FlakeSize.Largest);
+            ball.Count++;
+        }
+        var x = ball.KeepInside(ball.Position.X);
+        ball.Position = new Vector2(x, ball.GetRest(x));
+        return ball;
+    }
+
+    #region Moving
+
+    /// <summary>The Y of its middle when it lies at this X: on the average of the snow under it, or a bit deeper in the highest part.</summary>
+    private float GetRest(float x)
+    {
+        var (radius, touching, sum, count) = (Radius, float.MaxValue, 0f, 0);
+        for (var aside = -radius; aside <= radius; aside += _lane.PixelSize)
+        {
+            var cover = _lane.Snow.GetCover(x + aside);
+            touching = MathF.Min(touching, cover - MathF.Sqrt(radius * radius - aside * aside));
+            if (MathF.Abs(aside) <= 0.6f * radius)
+                (sum, count) = (sum + cover, count + 1);
+        }
+        return MathF.Min(sum / count - radius, touching + DeepestSink * _lane.PixelSize);
+    }
+
+    /// <summary>How much it goes down to the right, over about its own width: a flake more or less doesn't matter.</summary>
+    private float GetSlope()
+    {
+        var reach = MathF.Max(Radius, 6 * _lane.PixelSize);
+        return (GetRest(Position.X + reach) - GetRest(Position.X - reach)) / (2 * reach);
+    }
+
+    /// <summary>Snow that shifts takes it along.</summary>
+    private void FeelShift()
+    {
+        var snow = _lane.Snow;
+        if (_shiftsSeen == snow.ShiftCount)
+            return;
+        _shiftsSeen = snow.ShiftCount;
+        var column = snow.GetColumn(Position.X);
+        if (column >= snow.LastShift.From && column <= snow.LastShift.To && GetSlope() is var slope && MathF.Abs(slope) > 0.1f)
+            Speed += 25 * MathF.Sign(slope);
+    }
+
+    private void Move(float dt)
+    {
+        var slope = GetSlope();
+        // The snow that it leaves behind while it sinks away doesn't make it roll.
+        if (Speed != 0 || MathF.Abs(slope) > Steep && !IsSinking)
+        {
+            var gravity = _lane.Flying.Gravity / _lane.PixelSize * Pull * dt;
+            Speed += slope * gravity;
+            Speed = Math.Clamp(MathF.Sign(Speed) * MathF.Max(0, MathF.Abs(Speed) - Gentle * gravity), -Fastest, Fastest);
+        }
+        var step = Speed * _lane.PixelSize * dt;
+        if (_push is var (x, side))
+        {
+            var most = FastestPush * _lane.PixelSize * dt;
+            var pushed = Math.Clamp(x - Position.X, -most, most);
+            if (pushed * side > step * side)
+                (step, Speed) = (pushed, Math.Clamp(pushed / _lane.PixelSize / dt, -FastestRelease, FastestRelease));
+            _push = null;
+        }
+        if (step != 0 && !Roll(step))
+            Speed = 0;
+    }
+
+    private float KeepInside(float x) => Math.Clamp(x, _lane.Left + 2 * _lane.Spacing + Radius, _lane.Right - 2 * _lane.Spacing - Radius);
+
+    /// <summary>Rolls over the snow and takes up the top flake wherever it comes. It pushes another ball along.</summary>
+    /// <returns>Whether it could move.</returns>
+    private bool Roll(float distance)
+    {
+        var x = KeepInside(Position.X + distance);
+        foreach (var other in _lane.Balls.All)
+        {
+            var room = 0.95f * (Radius + other.Radius);
+            if (other == this || (other.Position.X - Position.X) * distance <= 0 || MathF.Abs(other.Position.X - x) >= room)
+                continue;
+            other.Untouched = 0;
+            var place = x + MathF.Sign(distance) * room;
+            if (!other.Roll(place - other.Position.X))
+                return false;
+            x = other.Position.X - MathF.Sign(distance) * room;
+        }
+        if ((x - Position.X) * distance <= 0)
+            return false;
+
+        _angle = (_angle + (x - Position.X) / MathF.Max(Radius, 2 * _lane.PixelSize) + MathF.Tau) % MathF.Tau;
+        Position = Position with { X = x };
+        var column = _lane.Snow.GetColumn(x);
+        if (column != _column && Count < MostFlakes && _lane.Balls.TryTake(column, out var from, out var size))
+            Add(from, size);
+        _column = column;
+        return true;
+    }
+
+    private void Fall(float dt)
+    {
+        var (y, rest) = (Position.Y, GetRest(Position.X));
+        if (rest - y > 2 * _lane.PixelSize)
+        {
+            _fallSpeed += _lane.Flying.Gravity * dt;
+            y = MathF.Min(rest, y + _fallSpeed * dt);
+        }
+        else
+        {
+            _fallSpeed = 0;
+            y += (rest - y) * (1 - MathF.Exp(-dt / 0.03f));
+        }
+        Position = Position with { Y = y };
+    }
+
+    #endregion
+
+    #region Flakes
+
+    private static (int X, int Y)[][] MakeRings(int count)
+    {
+        var rings = Enumerable.Range(0, count).Select(_ => new List<(int X, int Y)>()).ToArray();
+        var most = (int)(count * RingWidth) + 1;
+        for (var y = -most; y <= most; y++)
+        {
+            for (var x = -most; x <= most; x++)
+            {
+                var ring = (int)MathF.Round(MathF.Sqrt(x * x + y * y) / RingWidth);
+                if ((x + y) % 2 == 0 && ring < count)
+                    rings[ring].Add((x, y));
+            }
+        }
+        return [.. rings.Select(p => p.OrderBy(q => MathF.Atan2(q.Y, q.X)).ToArray())];
+    }
+
+    /// <summary>On whole pixels, like the cats.</summary>
+    private Vector2 GetDrawnMiddle() => new(MathF.Round(Position.X), MathF.Round(Position.Y));
+
+    private Vector2 GetPlace(int ring, int place)
+    {
+        var places = Rings[ring];
+        var (x, y) = places[(place + (int)MathF.Round(_angle / MathF.Tau * places.Length)) % places.Length];
+        return Position + new Vector2(x, y) * _lane.PixelSize;
+    }
+
+    /// <summary>The nearest free place in a ring, rather not next to another flake, or the ball would get thick on one side. -1 if it is full.</summary>
+    private int FindRoom(int ring, Vector2 near)
+    {
+        var held = _held[ring];
+        bool IsAlone(int place) => held[(place + 1) % held.Length].Size == NoFlake && held[(place + held.Length - 1) % held.Length].Size == NoFlake;
+        return FindPlace(ring, p => p.Size == NoFlake, p => Vector2.Distance(GetPlace(ring, p), near) + (IsAlone(p) ? 0 : 3 * _lane.PixelSize));
+    }
+
+    private int FindFlakeIn(int ring, Vector2 near) => FindPlace(ring, p => p.Size != NoFlake, p => Vector2.Distance(GetPlace(ring, p), near));
+
+    private int FindPlace(int ring, Func<Held, bool> isGood, Func<int, float> getDistance)
+    {
+        var (best, least) = (-1, float.MaxValue);
+        for (var i = 0; i < _held[ring].Length; i++)
+        {
+            if (isGood(_held[ring][i]) && getDistance(i) is var distance && distance < least)
+                (best, least) = (i, distance);
+        }
+        return best;
+    }
+
+    private (int Ring, int Place) FindFlake(Vector2 near) =>
+        Enumerable.Range(0, _held.Length).Select(p => (Ring: p, Place: FindFlakeIn(p, near))).Where(p => p.Place >= 0)
+            .MinBy(p => Vector2.DistanceSquared(GetPlace(p.Ring, p.Place), near));
+
+    private void ForAll(Action<int, int> action)
+    {
+        for (var ring = 0; ring < _held.Length; ring++)
+        {
+            for (var place = 0; place < _held[ring].Length; place++)
+            {
+                if (_held[ring][place].Size != NoFlake)
+                    action(ring, place);
+            }
+        }
+    }
+
+    private Held Swap((int Ring, int Place) at, Held flake)
+    {
+        var old = _held[at.Ring][at.Place];
+        _held[at.Ring][at.Place] = flake;
+        return old;
+    }
+
+    /// <summary>Gives a flake a place at the bottom, and puts the one that was there in the snow under the ball.</summary>
+    /// <param name="aside">How far next to the ball it can end up, on the screen.</param>
+    private void LeaveBehind(int size, float aside)
+    {
+        var bottom = Position + new Vector2(0, Radius);
+        var place = FindFlake(bottom);
+        var from = GetPlace(place.Ring, place.Place);
+        var old = Swap(place, new Held { Size = size });
+        var snow = _lane.Snow;
+        snow.PutUnder(snow.GetColumn(Position.X - Radius - aside), snow.GetColumn(Position.X + Radius + aside), from, old.Size);
+    }
+
+    /// <summary>Loses its flakes one by one, from the top. They end up in the snow under it, so that it slowly sinks away.</summary>
+    private void SinkIn(float dt)
+    {
+        _untilSinks -= dt;
+        if (_untilSinks > 0)
+            return;
+        _untilSinks = SinkSeconds;
+        if (Count < Smallest / 2)
+        {
+            FallApart(default, 8);
+            return;
+        }
+        var outer = Array.FindLastIndex(_held, p => p.Any(q => q.Size != NoFlake));
+        var top = Swap((outer, FindFlakeIn(outer, Position - new Vector2(0, 2 * Radius))), new Held { Size = NoFlake });
+        Count--;
+        LeaveBehind(top.Size, 8 * _lane.PixelSize);
+    }
+
+    #endregion
+}

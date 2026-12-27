@@ -1,0 +1,315 @@
+using System.Numerics;
+
+namespace SnowLandscape.Scene;
+
+// What a cat does with snowballs: it makes one and rolls it over the hill, and plays with one that lies there.
+public sealed partial class CatMind
+{
+    // From a ball to the middle of a cat that has nothing to do with it, in cat pixels.
+    private const float BallRoom = 15;
+    private const float BallSpeed = 12;
+    // A ball with less flakes than this can still get a lot larger.
+    private const int SmallBall = 70;
+
+    // The ball that it is busy with. The others leave that alone.
+    private Snowball? _ball;
+    // The ball that it was rolling when something else came up. It goes on with that for a while.
+    private Snowball? _unfinished;
+    private float _unfinishedUntil;
+
+    private bool HasUnfinishedBall => _unfinished is { IsGone: false } ball && _now < _unfinishedUntil
+        && _cat.Lane.Balls.All.Contains(ball) && !Neighbours.Any(p => p._ball == ball);
+
+    /// <summary>Where the middle of a cat is that has its nose and paws against a ball.</summary>
+    /// <param name="side">1 when the ball is to the right of it.</param>
+    private float GetBehind(Snowball ball, int side) => ball.Position.X - side * GetPushDistance(ball);
+
+    private float GetPushDistance(Snowball ball) => 8.5f * _cat.Pixel + 0.95f * ball.Radius;
+
+    /// <summary>The nearest ball on this hill that is free to play with, and that nobody touched for some seconds.</summary>
+    private Snowball? FindBall(float untouched = 5) =>
+        _cat.Lane.Balls.All.Where(p => p.Count >= Snowball.Smallest && p.Untouched >= untouched && MathF.Abs(p.Position.X - _cat.Position.X) < 260 * _cat.Pixel
+            && CanBeSeen(_cat.LaneIndex, p.Position.X) && !Neighbours.Any(q => q._ball == p || MathF.Abs(q.Spot - p.Position.X) < UsualRoom * _cat.Pixel))
+            .MinBy(p => MathF.Abs(p.Position.X - _cat.Position.X));
+
+    /// <summary>A ball doesn't roll back over the cat that stands or sits against it.</summary>
+    private void HoldBall()
+    {
+        if (_ball is { IsGone: false } ball && IsStaying && (ball.Position.X - _cat.Position.X) * _cat.Facing > 0)
+            ball.Push(_cat.Position.X + _cat.Facing * (GetPushDistance(ball) - _cat.Pixel), _cat.Facing);
+    }
+
+    #region Making one
+
+    private IEnumerator<object?> RollBall()
+    {
+        var isNew = !HasUnfinishedBall;
+        var ball = isNew ? FindBall(20) : _unfinished;
+        _unfinished = null;
+        if (isNew && ball?.Count > SmallBall)
+            ball = null;
+
+        // Where it can go on for longest. For an old ball, from there.
+        _ball = ball;
+        var (left, right) = _cat.GetWalkingRoom();
+        var starts = ball != null ? [ball.Position.X] : !_scene.MayMakeBall(_cat.Lane) ? [] : Enumerable.Range(0, 6).Select(p => p == 0 ? _cat.Position.X : PickPlace(30, 160)).Where(p => p > left && p < right && IsFree(p)).ToList();
+        var ways = starts.SelectMany(p => new[] { (Start: p, Side: 1), (Start: p, Side: -1) }).Select(p => (p.Start, p.Side, Length: MeasureWay(p.Start, p.Side))).ToList();
+        if (ways.Count == 0 || ways.MaxBy(p => p.Length) is not { Length: > 70 } way)
+        {
+            // No room. That doesn't count as a game.
+            if (isNew)
+                _playsLeft++;
+            yield break;
+        }
+
+        if (isNew)
+            _scene.Group.StartBall();
+        yield return StandUp();
+        if (ball == null)
+        {
+            yield return GoTo(way.Start, Stroll);
+            yield return TurnTo(_cat.Position.X + way.Side * 20 * _cat.Pixel);
+            yield return Sniff();
+            if (!_scene.MayMakeBall(_cat.Lane) || !IsFree(_cat.Position.X + way.Side * 11 * _cat.Pixel))
+                yield break;
+            ball = _ball = _cat.Lane.Balls.Make(_cat.Position.X + _cat.Facing * 11 * _cat.Pixel);
+            yield return Scrape(ball);
+            if (ball.Count < Snowball.Smallest)
+                yield break;
+            yield return Keep(CatMove.Idle, 8, Between(0.4f, 1));
+        }
+        if (isNew)
+            _unfinishedUntil = _now + 90;
+        _unfinished = ball;
+        yield return PushBall(ball, way.Start + way.Side * MathF.Min(way.Length, Between(200, 330)) * _cat.Pixel);
+        _unfinished = null;
+        if (ball.IsGone)
+            yield break;
+
+        if (GetWayDown(ball) is var side && side == _cat.Facing || Chance(0.25f))
+            yield return ShoveBall(ball);
+        yield return SitDown();
+        yield return LookAtBall(ball, Between(3, 9));
+    }
+
+    /// <summary>How far a ball can be rolled from a place, in cat pixels.</summary>
+    private float MeasureWay(float from, int side)
+    {
+        var length = 0f;
+        var (left, right) = _cat.GetWalkingRoom();
+        for (var x = from; x > left && x < right && CanBeSeen(_cat.LaneIndex, x) && IsFree(x) && _cat.GetGround(x).Slope * side > -0.45f; x += side * 5 * _cat.Pixel)
+            length += 5;
+        // The ball is ahead of the cat.
+        return length - 15;
+    }
+
+    /// <summary>Scrapes the snow in front of its paws together, until it is a small ball.</summary>
+    private IEnumerator<object?> Scrape(Snowball ball)
+    {
+        _cat.Do(CatMove.Dig, 9);
+        var next = _now + 0.2f;
+        for (var until = _now + 7; _now < until && ball.Count < Snowball.Smallest + 2;)
+        {
+            if (_now > next)
+            {
+                next = _now + 0.2f;
+                ball.Touch();
+                if (_cat.Lane.Balls.TryTake(_cat.Lane.Snow.GetColumn(ball.Position.X + Between(-10, 10) * _cat.Pixel), out var from, out var size))
+                    ball.Add(from, size);
+            }
+            yield return null;
+        }
+        _cat.Do(CatMove.Idle, 8);
+    }
+
+    /// <summary>Pushes a ball to a place, with a break now and then. It gets larger on the way, up to what it is allowed to.</summary>
+    private IEnumerator<object?> PushBall(Snowball ball, float place)
+    {
+        _ball = ball;
+        var side = place < ball.Position.X ? -1 : 1;
+        yield return StepTo(GetBehind(ball, side), side);
+        var nextBreak = _now + Between(4, 9);
+        var stuckSince = _now;
+        var farthest = ball.Position.X;
+        var patience = 4;
+        for (var until = _now + 90; _now < until && !ball.IsGone && (place - ball.Position.X) * side > 0;)
+        {
+            if ((ball.Position.X - farthest) * side > _cat.Pixel)
+                (farthest, stuckSince) = (ball.Position.X, _now);
+            // At the edge of the picture, or against something.
+            if (_now > stuckSince + 1)
+                break;
+            // Another cat may only be passing by.
+            var isWayFree = IsWayFree(ball.Position.X, ball.Position.X + side * 14 * _cat.Pixel);
+            if (!isWayFree && --patience == 0)
+                break;
+            if (_now > nextBreak || !isWayFree)
+            {
+                nextBreak = _now + Between(5, 10);
+                yield return TakeBreak(ball);
+                yield return StepTo(GetBehind(ball, side), side);
+                stuckSince = _now;
+                continue;
+            }
+            // When it rolls ahead by itself, it has to catch up.
+            var isBehind = (GetBehind(ball, side) - _cat.Position.X) * side > 3 * _cat.Pixel;
+            _cat.Lean = isBehind ? 0 : 0.12f;
+            _cat.Go(isBehind ? Trot : BallSpeed);
+            ball.Push(_cat.Position.X + side * GetPushDistance(ball), side);
+            yield return null;
+        }
+        _cat.Lean = 0;
+        _cat.Stop();
+        _cat.Do(CatMove.Idle, 8);
+        yield return Wait(Between(0.3f, 0.8f));
+    }
+
+    private IEnumerator<object?> TakeBreak(Snowball ball)
+    {
+        _cat.Lean = 0;
+        _cat.Stop();
+        if (Chance(0.6f))
+        {
+            yield return SitDown();
+            yield return LookAtBall(ball, Between(1.5f, 4));
+            yield return StandUp();
+        }
+        else
+        {
+            yield return Keep(CatMove.Idle, 8, Between(0.4f, 1));
+            yield return Sniff();
+        }
+    }
+
+    /// <summary>To which side it rolls down if it gets a push: 1 for the right, -1 for the left, or 0 when it is too level.</summary>
+    private int GetWayDown(Snowball ball)
+    {
+        var fall = _cat.Lane.Snow.GetCover(ball.Position.X + 20 * _cat.Pixel) - _cat.Lane.Snow.GetCover(ball.Position.X - 20 * _cat.Pixel);
+        return MathF.Abs(fall) < 7 * _cat.Pixel ? 0 : MathF.Sign(fall);
+    }
+
+    /// <summary>One last hard push, and after it.</summary>
+    private IEnumerator<object?> ShoveBall(Snowball ball)
+    {
+        var side = _cat.Facing;
+        yield return StepTo(GetBehind(ball, side), side);
+        yield return Keep(CatMove.Crouch, 10, Between(0.4f, 0.8f));
+        for (var until = _now + 0.35f; _now < until && HasRoomAhead();)
+        {
+            _cat.Go(50);
+            ball.Push(_cat.Position.X + side * GetPushDistance(ball), side);
+            yield return null;
+        }
+        ball.Hit(side * Between(45, 65));
+        yield return GoAfter(ball, side);
+    }
+
+    /// <summary>Runs after a ball that rolls away.</summary>
+    private IEnumerator<object?> GoAfter(Snowball ball, int side)
+    {
+        for (var until = _now + 5; _now < until && !ball.IsGone && HasRoomAhead() && ((GetBehind(ball, side) - _cat.Position.X) * side > 2 * _cat.Pixel || ball.Speed * side > 10);)
+        {
+            // Not past it.
+            _cat.Go((GetBehind(ball, side) - _cat.Position.X) * side > 10 * _cat.Pixel ? Trot : Creep);
+            yield return null;
+        }
+        _cat.Stop();
+        _cat.Do(CatMove.Idle, 8);
+    }
+
+    #endregion
+
+    #region Playing with one
+
+    /// <summary>Goes to a ball and stands right in front of it.</summary>
+    /// <param name="distance">How far away from it, in cat pixels.</param>
+    private IEnumerator<object?> GoToBall(Snowball ball, float distance = 0)
+    {
+        var (left, right) = _cat.GetWalkingRoom();
+        var side = ball.Position.X < _cat.Position.X ? -1 : 1;
+        if (GetBehind(ball, side) - side * distance * _cat.Pixel is var stand && (stand < left || stand > right))
+            side = -side;
+        yield return StandUp();
+        yield return StepTo(GetBehind(ball, side) - side * distance * _cat.Pixel, side);
+    }
+
+    private IEnumerator<object?> SitByBall()
+    {
+        _ball = FindBall();
+        if (_ball is not { } ball)
+            yield break;
+        yield return GoToBall(ball, Between(1, 8));
+        yield return SitDown();
+        yield return LookAtBall(ball, Between(8, 22));
+    }
+
+    /// <summary>Sits by a ball, and looks at it most of the time.</summary>
+    private IEnumerator<object?> LookAtBall(Snowball ball, float seconds)
+    {
+        for (var until = _now + seconds; _now < until && !ball.IsGone;)
+        {
+            if (Chance(0.12f))
+                yield return Keep(CatMove.Wash, 6, Between(1.5f, 4));
+            else if (Chance(0.3f))
+                yield return GlanceAround();
+            _cat.Pose(CatMove.Sit, (ball.Position.X - _cat.Position.X) * _cat.Facing > 0 ? 3 : 2);
+            yield return Wait(Between(0.8f, 2.5f));
+        }
+    }
+
+    /// <summary>Gives a ball a few knocks with its paw, so that it rolls a bit each time.</summary>
+    private IEnumerator<object?> BatBall()
+    {
+        _ball = FindBall();
+        if (_ball is not { } ball)
+            yield break;
+        for (var i = _random.Next(2, 5); i > 0 && !ball.IsGone; i--)
+        {
+            yield return GoToBall(ball);
+            for (var frame = 0; frame < 5; frame++)
+            {
+                _cat.Pose(CatMove.LieDown, frame);
+                yield return Wait(0.06f);
+            }
+            // The paw comes down on it at the end of the move.
+            _cat.Do(CatMove.Tap, 9);
+            for (var until = _now + 2; _now < until && _cat.Rounds < 1.7f;)
+                yield return null;
+            ball.Hit(_cat.Facing * Between(28, 55));
+            while (_cat.Rounds < 2)
+                yield return null;
+            _cat.Pose(CatMove.LieDown, 4);
+            yield return Wait(Between(0.6f, 1.6f));
+        }
+    }
+
+    /// <summary>Jumps on a ball, and that is the end of it.</summary>
+    private IEnumerator<object?> PounceOnBall()
+    {
+        _ball = FindBall();
+        if (_ball is not { } ball)
+            yield break;
+        yield return GoToBall(ball, Between(14, 24));
+        yield return Keep(CatMove.Crouch, 10, Between(0.7f, 1.8f));
+        if (ball.IsGone || !IsWayFree(_cat.Position.X, ball.Position.X))
+            yield break;
+        for (var leap = Leap(ball.Position.X, Between(15, 21), true); leap.MoveNext();)
+        {
+            // Its paws come down on it before it is on the ground.
+            if (!ball.IsGone && _cat.Velocity.Y > 0 && _cat.Position.Y > ball.Position.Y - 0.6f * ball.Radius)
+                ball.FallApart(new Vector2(_cat.Facing * 20, -45), 60);
+            yield return null;
+        }
+        if (!ball.IsGone)
+            ball.FallApart(new Vector2(_cat.Facing * 20, -45), 60);
+        _cat.Pose(CatMove.Crouch, 0);
+        yield return Wait(0.15f);
+        _cat.TakeOnBack(4);
+        _cat.Pose(CatMove.Alert, 0);
+        yield return Wait(Between(0.8f, 1.6f));
+        yield return ShakeSnow();
+        yield return Keep(CatMove.Idle, 8, Between(0.5f, 1.5f));
+    }
+
+    #endregion
+}

@@ -16,6 +16,7 @@ public sealed class CatGroup
     private float _now;
     private float _nextArrival;
     private float _untilFollowers;
+    private float _nextBall;
     private int _wanted = 4;
 
     public CatGroup(IReadOnlyList<Cat> cats, Random random)
@@ -26,7 +27,13 @@ public sealed class CatGroup
         var order = 0;
         foreach (var cat in cats.OrderBy(_ => random.Next()))
             _until[cat] = order++ < _wanted ? 0 : Between(4, 9) * 60;
+        _nextBall = Between(1, 5) * 60;
     }
+
+    /// <summary>Whether one of them can roll a snowball again. All of them together do that only once in a while.</summary>
+    public bool IsTimeForBall => _now > _nextBall;
+
+    public void StartBall() => _nextBall = _now + Between(4, 7.5f) * 60;
 
     /// <summary>How many cats may join the first one at the mouse. Not always the same, also when it hangs still for long.</summary>
     public int Followers { get; private set; } = 1;

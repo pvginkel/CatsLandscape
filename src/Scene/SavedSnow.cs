@@ -1,12 +1,13 @@
 namespace SnowLandscape.Scene;
 
 /// <param name="Firmness">Per column, or empty if it isn't known.</param>
-public sealed record SavedLane(float Shape, IReadOnlyList<LyingFlake> Flakes, IReadOnlyList<float> Firmness);
+public sealed record SavedLane(float Shape, IReadOnlyList<LyingFlake> Flakes, IReadOnlyList<float> Firmness, IReadOnlyList<SavedBall> Balls);
 
 /// <summary>The snow on all hills, as kept in a file between two runs of the program.</summary>
 public sealed record SavedSnow(IReadOnlyList<SavedLane> Lanes)
 {
-    private const int Format = 0x04574E53; // "SNW", version 4
+    private const int Format = 0x05574E53; // "SNW", version 5
+    private const int FormatWithoutBalls = 0x04574E53;
     private const int FormatWithoutFirmness = 0x03574E53;
 
     public static SavedSnow? Load(string path)
@@ -15,7 +16,7 @@ public sealed record SavedSnow(IReadOnlyList<SavedLane> Lanes)
         {
             using var reader = new BinaryReader(File.OpenRead(path));
             var format = reader.ReadInt32();
-            if (format is not (Format or FormatWithoutFirmness) || reader.ReadByte() != SnowScene.LaneCount)
+            if (format is not (Format or FormatWithoutBalls or FormatWithoutFirmness) || reader.ReadByte() != SnowScene.LaneCount)
                 return null;
 
             var lanes = new List<SavedLane>();
@@ -27,10 +28,17 @@ public sealed record SavedSnow(IReadOnlyList<SavedLane> Lanes)
                 {
                     flakes.Add(new LyingFlake(reader.ReadUInt16(), reader.ReadUInt16(), reader.ReadByte()));
                 }
-                var firmness = new float[format == Format ? reader.ReadUInt16() : 0];
+                var firmness = new float[format == FormatWithoutFirmness ? 0 : reader.ReadUInt16()];
                 for (var column = 0; column < firmness.Length; column++)
                     firmness[column] = reader.ReadSingle();
-                lanes.Add(new SavedLane(shape, flakes, firmness));
+                var balls = new SavedBall[format == Format ? reader.ReadByte() : 0];
+                for (var ball = 0; ball < balls.Length; ball++)
+                    balls[ball] = ReadBall(reader);
+                // Anything can be in a damaged file.
+                if (shape is not (>= 0 and <= 1) || !firmness.All(float.IsFinite)
+                    || balls.Any(p => !float.IsFinite(p.Column) || !float.IsFinite(p.Angle) || !float.IsFinite(p.Untouched)))
+                    return null;
+                lanes.Add(new SavedLane(shape, flakes, firmness, balls));
             }
             return new SavedSnow(lanes);
         }
@@ -38,6 +46,15 @@ public sealed record SavedSnow(IReadOnlyList<SavedLane> Lanes)
         {
             return null;
         }
+    }
+
+    private static SavedBall ReadBall(BinaryReader reader)
+    {
+        var (column, angle, untouched) = (reader.ReadSingle(), reader.ReadSingle(), reader.ReadSingle());
+        var flakes = new (int Place, int Size)[reader.ReadUInt16()];
+        for (var i = 0; i < flakes.Length; i++)
+            flakes[i] = (reader.ReadUInt16(), reader.ReadByte());
+        return new SavedBall(column, angle, untouched, flakes);
     }
 
     public void Save(string path)
@@ -63,6 +80,19 @@ public sealed record SavedSnow(IReadOnlyList<SavedLane> Lanes)
                 writer.Write((ushort)lane.Firmness.Count);
                 foreach (var value in lane.Firmness)
                     writer.Write(value);
+                writer.Write((byte)lane.Balls.Count);
+                foreach (var ball in lane.Balls)
+                {
+                    writer.Write(ball.Column);
+                    writer.Write(ball.Angle);
+                    writer.Write(ball.Untouched);
+                    writer.Write((ushort)ball.Flakes.Count);
+                    foreach (var (place, size) in ball.Flakes)
+                    {
+                        writer.Write((ushort)place);
+                        writer.Write((byte)size);
+                    }
+                }
             }
         }
         File.Move(draft, path, true);

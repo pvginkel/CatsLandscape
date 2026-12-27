@@ -237,6 +237,26 @@ public sealed class SnowPack
         return true;
     }
 
+    /// <summary>
+    /// Puts a flake at the lowest place between two columns, under something that lies there. On a
+    /// slope that is measured from the line between both ends.
+    /// </summary>
+    public void PutUnder(int from, int to, Vector2 position, int size)
+    {
+        var (best, least) = (from, float.MaxValue);
+        // Not always from the same side.
+        var start = _random.Next(to - from + 1);
+        for (var i = 0; i <= to - from; i++)
+        {
+            var column = from + (start + i) % (to - from + 1);
+            var bulge = _top[column] - (_top[from] + (_top[to] - _top[from]) * (column - from) / MathF.Max(1, to - from));
+            if (bulge < least)
+                (best, least) = (column, bulge);
+        }
+        if (_top[best] < Rows)
+            Add(best, _top[best], position, 0, size);
+    }
+
     /// <summary>Packs the snow in a column a bit more, by what a cat throws on it.</summary>
     public void MakeFirmer(int column) => _firmness[column] = MathF.Min(_firmness[column] + FirmPerFlake, Firmest);
 

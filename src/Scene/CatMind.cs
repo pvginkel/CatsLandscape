@@ -105,6 +105,7 @@ public sealed partial class CatMind
 
         Notice(dt);
         FeelCrowded(dt);
+        HoldBall();
 
         // Routines that turn out to have nothing to do must not keep us here.
         for (var turns = 0; turns < 40; turns++)
@@ -255,6 +256,8 @@ public sealed partial class CatMind
         var (left, right) = _cat.GetWalkingRoom();
         if (_cat.Position.X < left || _cat.Position.X > right)
             return IsGone ? StayAway : ComeIn;
+        if (HasUnfinishedBall)
+            return _last = RollBall;
         if (_last != GiveWay && !IsFree(_cat.Position.X))
             return _last = GiveWay;
         if (_scene.Group.MayLeave(_cat))
@@ -279,7 +282,10 @@ public sealed partial class CatMind
                 (RollAbout, 1.3f * lazy),
                 (DiveIn, 1.8f * playful),
                 (SnapAtFlakes, 1.2f * playful),
-                (RaceAbout, 0.9f * playful / lazy)
+                (RaceAbout, 0.9f * playful / lazy),
+                (RollBall, _scene.Group.IsTimeForBall ? 8 : 0),
+                (BatBall, FindBall() != null ? 1.6f * playful : 0),
+                (PounceOnBall, FindBall(60) != null ? 1.1f * playful * playful : 0)
             ]
             :
             [
@@ -290,7 +296,8 @@ public sealed partial class CatMind
                 (StretchOut, 0.4f),
                 (CallOut, 0.3f * grumpy),
                 (GoOut, mayGoOut ? 1.6f / lazy : 0),
-                (SitOnTop, 1.4f * curious)
+                (SitOnTop, 1.4f * curious),
+                (SitByBall, FindBall(20) != null ? 1.5f * curious : 0)
             ];
 
         var toGo = _random.NextSingle() * options.Where(p => p.Routine != _last).Sum(p => p.Weight);
