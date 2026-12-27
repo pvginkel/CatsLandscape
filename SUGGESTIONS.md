@@ -264,6 +264,12 @@ Known points to check or fix in step 6.
 - Snowballs with the real mouse: back and forth, into a second ball, and with cats around.
 - A cat racing over a very steep pile was a bit too far above the snow for a moment, in one test run.
 - How snowballs end over several hours: a cat pounces on them, or they sink away.
+- After a cat jumps on the snowman, the snow that lands lifts the cat too quickly, most of all on the farthest hill.
+- The snowman in heavy snow for an hour, next to a cat's pile, and with a shift or a restart while a ball is being lifted.
+- How long a snowman stands with six cats around, and whether it gets in the way of their games.
+- The number of dots with heavy snow and all balls: 27,668 of at most 32,768 at normal snowfall.
+- All six cats are in the picture at once a bit more often than planned (20% of the time instead of 15%), in one test run.
+- The look on a screen smaller than 4K.
 
 ## 6. Still open
 
