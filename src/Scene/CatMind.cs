@@ -285,7 +285,7 @@ public sealed partial class CatMind
                 (RaceAbout, 0.9f * playful / lazy),
                 (RollBall, _scene.Group.IsTimeForBall ? 8 : 0),
                 (BatBall, FindBall() != null ? 1.6f * playful : 0),
-                (PounceOnBall, FindBall(60) != null ? 1.1f * playful * playful : 0)
+                (PounceOnBall, (FindSnowman() ?? FindBall(60)) != null ? 1.1f * playful * playful : 0)
             ]
             :
             [

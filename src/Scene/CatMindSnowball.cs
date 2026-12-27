@@ -10,6 +10,8 @@ public sealed partial class CatMind
     private const float BallSpeed = 12;
     // A ball with less flakes than this can still get a lot larger.
     private const int SmallBall = 70;
+    // For how many seconds nobody jumps on a finished snowman.
+    private const float SnowmanStands = 5 * 60;
 
     // The ball that it is busy with. The others leave that alone.
     private Snowball? _ball;
@@ -17,7 +19,7 @@ public sealed partial class CatMind
     private Snowball? _unfinished;
     private float _unfinishedUntil;
 
-    private bool HasUnfinishedBall => _unfinished is { IsGone: false } ball && _now < _unfinishedUntil
+    private bool HasUnfinishedBall => _unfinished is { IsGone: false, Snowman: null } ball && _now < _unfinishedUntil
         && _cat.Lane.Balls.All.Contains(ball) && !Neighbours.Any(p => p._ball == ball);
 
     /// <summary>Where the middle of a cat is that has its nose and paws against a ball.</summary>
@@ -26,11 +28,21 @@ public sealed partial class CatMind
 
     private float GetPushDistance(Snowball ball) => 8.5f * _cat.Pixel + 0.95f * ball.Radius;
 
-    /// <summary>The nearest ball on this hill that is free to play with, and that nobody touched for some seconds.</summary>
+    /// <summary>Whether it is busy with this ball, or with the snowman that the ball is a part of.</summary>
+    private bool IsMine(Snowball ball) => _ball != null && (ball == _ball || ball.Snowman != null && ball.Snowman == _ball.Snowman);
+
+    /// <summary>The lowest ball of a snowman on this hill that has stood there long enough.</summary>
+    private Snowball? FindSnowman() =>
+        _cat.Lane.Balls.Snowman is { IsFinished: true, Untouched: > SnowmanStands } snowman && IsFreeToPlayWith(snowman.Base) ? snowman.Base : null;
+
+    /// <summary>The nearest ball on this hill that is free to play with, and that nobody touched for some seconds. Not one of a snowman.</summary>
     private Snowball? FindBall(float untouched = 5) =>
-        _cat.Lane.Balls.All.Where(p => p.Count >= Snowball.Smallest && p.Untouched >= untouched && MathF.Abs(p.Position.X - _cat.Position.X) < 260 * _cat.Pixel
-            && CanBeSeen(_cat.LaneIndex, p.Position.X) && !Neighbours.Any(q => q._ball == p || MathF.Abs(q.Spot - p.Position.X) < UsualRoom * _cat.Pixel))
+        _cat.Lane.Balls.All.Where(p => p.Snowman == null && p.Count >= Snowball.Smallest && p.Untouched >= untouched && IsFreeToPlayWith(p))
             .MinBy(p => MathF.Abs(p.Position.X - _cat.Position.X));
+
+    private bool IsFreeToPlayWith(Snowball ball) =>
+        MathF.Abs(ball.Position.X - _cat.Position.X) < 260 * _cat.Pixel && CanBeSeen(_cat.LaneIndex, ball.Position.X)
+        && !Neighbours.Any(q => q._ball == ball || MathF.Abs(q.Spot - ball.Position.X) < UsualRoom * _cat.Pixel);
 
     /// <summary>A ball doesn't roll back over the cat that stands or sits against it.</summary>
     private void HoldBall()
@@ -283,25 +295,25 @@ public sealed partial class CatMind
         }
     }
 
-    /// <summary>Jumps on a ball, and that is the end of it.</summary>
+    /// <summary>Jumps on a ball or on a snowman, and that is the end of it.</summary>
     private IEnumerator<object?> PounceOnBall()
     {
-        _ball = FindBall();
+        _ball = FindSnowman() ?? FindBall();
         if (_ball is not { } ball)
             yield break;
         yield return GoToBall(ball, Between(14, 24));
         yield return Keep(CatMove.Crouch, 10, Between(0.7f, 1.8f));
         if (ball.IsGone || !IsWayFree(_cat.Position.X, ball.Position.X))
             yield break;
-        for (var leap = Leap(ball.Position.X, Between(15, 21), true); leap.MoveNext();)
+        var snowman = ball.Snowman;
+        for (var leap = Leap(ball.Position.X, snowman != null ? Between(24, 28) : Between(15, 21), true); leap.MoveNext();)
         {
-            // Its paws come down on it before it is on the ground.
-            if (!ball.IsGone && _cat.Velocity.Y > 0 && _cat.Position.Y > ball.Position.Y - 0.6f * ball.Radius)
-                ball.FallApart(new Vector2(_cat.Facing * 20, -45), 60);
+            // Its paws come down on it before it is on the ground. It flies into the side of a snowman.
+            if (snowman != null ? MathF.Abs(ball.Position.X - _cat.Position.X) < 14 * _cat.Pixel : _cat.Velocity.Y > 0 && _cat.Position.Y > ball.Position.Y - 0.6f * ball.Radius)
+                Break();
             yield return null;
         }
-        if (!ball.IsGone)
-            ball.FallApart(new Vector2(_cat.Facing * 20, -45), 60);
+        Break();
         _cat.Pose(CatMove.Crouch, 0);
         yield return Wait(0.15f);
         _cat.TakeOnBack(4);
@@ -309,6 +321,14 @@ public sealed partial class CatMind
         yield return Wait(Between(0.8f, 1.6f));
         yield return ShakeSnow();
         yield return Keep(CatMove.Idle, 8, Between(0.5f, 1.5f));
+
+        void Break()
+        {
+            if (snowman != null)
+                snowman.FallApart(new Vector2(_cat.Facing * 45, -45));
+            else if (!ball.IsGone)
+                ball.FallApart(new Vector2(_cat.Facing * 20, -45), 60);
+        }
     }
 
     #endregion

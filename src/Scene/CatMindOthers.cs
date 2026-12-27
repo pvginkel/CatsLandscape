@@ -121,7 +121,7 @@ public sealed partial class CatMind
             if (other._workplace is { } pile && pile != _workplace && MathF.Abs(x - pile) < (HeapRoom + 2 * GetPileHeight(pile)) * _cat.Pixel)
                 return false;
         }
-        return !_cat.Lane.Balls.All.Any(p => p != _ball && MathF.Abs(x - p.Position.X) < p.Radius + MathF.Max(BallRoom, room / 2) * _cat.Pixel);
+        return !_cat.Lane.Balls.All.Any(p => !IsMine(p) && MathF.Abs(x - p.Position.X) < p.Radius + MathF.Max(BallRoom, room / 2) * _cat.Pixel);
     }
 
     /// <summary>Whether no other cat stays and no snowball lies between two places, or right next to one of them.</summary>
@@ -129,7 +129,7 @@ public sealed partial class CatMind
     {
         var (left, right) = (MathF.Min(from, to) - 10 * _cat.Pixel, MathF.Max(from, to) + 10 * _cat.Pixel);
         return !Neighbours.Any(p => p.IsStaying && p._cat.Position.X > left && p._cat.Position.X < right || p.Spot > left && p.Spot < right)
-            && !_cat.Lane.Balls.All.Any(p => p != _ball && p.Position.X > left && p.Position.X < right);
+            && !_cat.Lane.Balls.All.Any(p => !IsMine(p) && p.Position.X > left && p.Position.X < right);
     }
 
     /// <summary>The free place that is closest to another place, but not closer than this. Where it is now if there is none.</summary>
@@ -198,7 +198,7 @@ public sealed partial class CatMind
     private bool HasToYield()
     {
         // Somebody rolled a ball to where it sits or lies.
-        if (IsStaying && _urgency == Urgency.None && _cat.Lane.Balls.All.Any(p => p != _ball && MathF.Abs(p.Position.X - _cat.Position.X) < p.Radius + 5 * _cat.Pixel))
+        if (IsStaying && _urgency == Urgency.None && _cat.Lane.Balls.All.Any(p => !IsMine(p) && MathF.Abs(p.Position.X - _cat.Position.X) < p.Radius + 5 * _cat.Pixel))
             return true;
         var friend = Friend;
         // Between equals it is always the same one.

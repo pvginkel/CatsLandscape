@@ -5,7 +5,8 @@ The pack has no snow moves. They are put together here from parts of its frames,
 cats get the same moves. Run it after changing something: python art/make_cats.py
 
 The sheet has a block of rows per cat, and in each block a row per move in the order of MOVES,
-which must match CatMove in CatArt.cs. Every frame is WIDTH x HEIGHT, faces right, stands on the
+which must match CatMove in CatArt.cs. The last row has the hat and the face of a snowman, which
+are drawn here from scratch. Every frame is WIDTH x HEIGHT, faces right, stands on the
 bottom row and turns around the middle.
 """
 import math
@@ -266,11 +267,47 @@ class Cat:
         ]
 
 
+HAT = '''
+..######..
+.#+----+#.
+.#+----+#.
+.#rrrrRR#.
+.#+----+#.
+##########'''.split()
+HAT_COLOURS = {'#': (128, 138, 164, 255), '+': (88, 94, 124, 255), '-': (62, 66, 94, 255), 'r': (206, 62, 58, 255), 'R': (158, 44, 52, 255)}
+# From its bottom up, around the middle of the frame.
+FACE = {(-3, 5): 'g', (-2, 5): 'e', (-3, 4): 'e', (-2, 4): 'e', (-3, 3): 'e', (-2, 3): 'e',
+        (1, 5): 'g', (2, 5): 'e', (1, 4): 'e', (2, 4): 'e', (1, 3): 'e', (2, 3): 'e',
+        (-1, 2): 'n', (0, 2): 'n', (1, 2): 'm', (-1, 1): 'n', (0, 1): 'm'}
+FACE_COLOURS = {'e': (30, 27, 40, 255), 'g': (128, 138, 164, 255), 'n': (244, 138, 48, 255), 'm': (206, 98, 34, 255)}
+
+
+def standing(image, depth=0):
+    """A small drawing at the bottom of a frame, or this many rows deeper."""
+    result = Image.new('RGBA', (WIDTH, HEIGHT), CLEAR)
+    result.paste(image, (WIDTH // 2 - image.width // 2, HEIGHT - image.height + depth))
+    return result
+
+
+def make_things():
+    """The hat, the same one deeper and deeper in the snow, after 1 to 3 quarter turns, and the face."""
+    hat = Image.new('RGBA', (len(HAT[0]), len(HAT)), CLEAR)
+    for y, line in enumerate(HAT):
+        for x, letter in enumerate(line):
+            if letter in HAT_COLOURS:
+                hat.putpixel((x, y), HAT_COLOURS[letter])
+    face = Image.new('RGBA', (WIDTH, HEIGHT), CLEAR)
+    for (x, y), letter in FACE.items():
+        face.putpixel((WIDTH // 2 + x, HEIGHT - y), FACE_COLOURS[letter])
+    turns = [Image.Transpose.ROTATE_270, Image.Transpose.ROTATE_180, Image.Transpose.ROTATE_90]
+    return [standing(hat, depth) for depth in range(hat.height)] + [standing(hat.transpose(turn)) for turn in turns] + [face]
+
+
 def main():
     cats = [Cat(number).moves() for number in range(1, 7)]
     columns = max(len(frames) for moves in cats for _, frames in moves)
     rows = len(cats[0])
-    sheet = Image.new('RGBA', (columns * WIDTH, len(cats) * rows * HEIGHT), CLEAR)
+    sheet = Image.new('RGBA', (columns * WIDTH, (len(cats) * rows + 1) * HEIGHT), CLEAR)
     for block, moves in enumerate(cats):
         for row, (name, frames) in enumerate(moves):
             for column, frame in enumerate(frames):
@@ -281,6 +318,8 @@ def main():
                     raise SystemExit(f'cat {block + 1}, {name} {column} does not fit: {box}')
                 sheet.paste(frame.crop((LEFT, GROUND - HEIGHT, LEFT + WIDTH, GROUND)),
                             (column * WIDTH, (block * rows + row) * HEIGHT))
+    for column, frame in enumerate(make_things()):
+        sheet.paste(frame, (column * WIDTH, len(cats) * rows * HEIGHT))
     sheet.save(HERE.parent / 'src' / 'Scene' / 'cats.png', optimize=True)
     print(f'{sheet.width}x{sheet.height}, {rows} moves:', ', '.join(f'{name} {len(frames)}' for name, frames in cats[0]))
 

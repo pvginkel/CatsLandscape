@@ -38,7 +38,7 @@ public enum CatMove
     Tap
 }
 
-/// <summary>One cat as the graphics card receives it. Column and row choose the drawing in the sheet.</summary>
+/// <summary>One cat, or another drawing in the sheet, as the graphics card receives it. Column and row choose the drawing in the sheet.</summary>
 [StructLayout(LayoutKind.Sequential)]
 public readonly record struct Sprite(float X, float Y, float PixelSize, float Slope, float Column, float Row, float Facing, float Brightness);
 
@@ -50,6 +50,12 @@ public static class CatArt
 {
     public const int Width = 40;
     public const int Height = 28;
+
+    public const int HatWidth = 10;
+    public const int HatHeight = 6;
+    /// <summary>The frame with the eyes and the nose of a snowman, and how far its bottom is below the middle of the head.</summary>
+    public const int Face = 9;
+    public const int FaceDepth = 3;
 
     private static readonly int[] FrameCounts = [10, 8, 8, 4, 6, 8, 5, 5, 2, 13, 2, 2, 4, 3, 4, 10, 4, 4, 3, 1, 2, 4];
     private static readonly int[] Heights;
@@ -83,6 +89,17 @@ public static class CatArt
     public static int CountFrames(CatMove move) => FrameCounts[(int)move];
 
     public static int GetRow(int look, CatMove move) => look * FrameCounts.Length + (int)move;
+
+    /// <summary>The frame of a hat that is this many pixels deep in the snow.</summary>
+    public static int GetSunkHat(int depth) => Math.Min(depth, HatHeight - 1);
+
+    /// <summary>The frame of a hat after this many quarter turns.</summary>
+    public static int GetTurnedHat(int quarters) => quarters % 4 is var turned && turned == 0 ? 0 : HatHeight - 1 + turned;
+
+    /// <summary>A drawing from the last row of the sheet, with the things that don't belong to a cat.</summary>
+    /// <param name="position">The middle of its bottom.</param>
+    public static Sprite ToSprite(Lane lane, System.Numerics.Vector2 position, int frame, int facing = 1, float slope = 0) =>
+        new(MathF.Round(position.X), MathF.Round(position.Y), lane.PixelSize, slope, frame, SheetHeight / Height - 1, facing, lane.Mix(0.72f, 1));
 
     /// <summary>How high a cat is in one column of a drawing, in pixels above the ground. 0 where there is no cat.</summary>
     public static int GetHeight(int look, CatMove move, int frame, int x) =>

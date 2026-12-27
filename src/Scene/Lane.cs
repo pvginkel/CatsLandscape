@@ -65,6 +65,8 @@ public sealed class Lane
     /// <summary>What cats throw up.</summary>
     public FlyingSnow Flying { get; }
     public Snowballs Balls { get; }
+    /// <summary>Hats that no snowman has on: a cat carries them, or they lie in the snow.</summary>
+    public List<Hat> Hats { get; } = [];
     /// <summary>Per column, from the top down: snow from long ago that fills the hill under the bare ground. It never moves.</summary>
     public Dot[][] OldSnow { get; }
 

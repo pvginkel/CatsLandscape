@@ -79,7 +79,13 @@ public sealed class Snowball
     public float KeepSeconds { get; set; }
     /// <summary>Whether it has fallen apart.</summary>
     public bool IsGone { get; private set; }
+    /// <summary>The one that it is a part of, or on its way up to. That moves it, and nobody can push it or make it roll.</summary>
+    public Snowman? Snowman { get; set; }
+    /// <summary>Whether it lies still, on snow that is about level.</summary>
+    public bool IsAtRest => Speed == 0 && _push == null && MathF.Abs(GetSlope()) < Gentle;
 
+    /// <summary>The ball that lies on the snow under it.</summary>
+    private Snowball Foot => Snowman?.Base ?? this;
     private bool IsSinking => Untouched > KeepSeconds;
 
     public void Update(float dt)
@@ -92,6 +98,8 @@ public sealed class Snowball
                 ring[i].Offset = ring[i].Offset.LengthSquared() < 0.25f ? default : ring[i].Offset * part;
         }
 
+        if (Snowman != null)
+            return;
         FeelShift();
         Move(dt);
         Fall(dt);
@@ -104,7 +112,7 @@ public sealed class Snowball
     /// <param name="side">1 for a push to the right, -1 to the left. It never pulls.</param>
     public void Push(float x, int side)
     {
-        if ((x - Position.X) * side <= 0)
+        if ((x - Position.X) * side <= 0 || Snowman != null)
             return;
         _push = (x, side);
         Untouched = 0;
@@ -114,8 +122,30 @@ public sealed class Snowball
     /// <param name="speed">In cat pixels per second, to the right.</param>
     public void Hit(float speed)
     {
+        if (Snowman != null)
+            return;
         Speed = speed;
         Untouched = 0;
+    }
+
+    /// <summary>Only for its snowman: puts it at a place.</summary>
+    /// <param name="turn">How much it turns, to the right.</param>
+    public void Place(Vector2 position, float turn = 0)
+    {
+        Position = position;
+        _angle = (_angle + turn + MathF.Tau) % MathF.Tau;
+        (Speed, _fallSpeed, _push) = (0, 0, null);
+    }
+
+    /// <summary>Only for its snowman: it stays where it is, on top of the snow.</summary>
+    public void Rest(float dt) => Fall(dt);
+
+    /// <summary>Its snowman lets go of it.</summary>
+    /// <param name="speed">In cat pixels per second, to the right.</param>
+    public void Release(float speed)
+    {
+        Snowman = null;
+        Hit(speed);
     }
 
     /// <summary>Takes up a flake, at a free place close to where it comes from.</summary>
@@ -145,7 +175,7 @@ public sealed class Snowball
         if (Count == 0 || Vector2.Distance(position, Position) > Radius)
             return false;
         var old = Swap(FindFlake(position), new Held { Size = size });
-        LeaveBehind(old.Size, 0);
+        Foot.LeaveBehind(old.Size, 0);
         return true;
     }
 
@@ -283,7 +313,7 @@ public sealed class Snowball
                 continue;
             other.Untouched = 0;
             var place = x + MathF.Sign(distance) * room;
-            if (!other.Roll(place - other.Position.X))
+            if (other.Snowman != null || !other.Roll(place - other.Position.X))
                 return false;
             x = other.Position.X - MathF.Sign(distance) * room;
         }
@@ -402,7 +432,7 @@ public sealed class Snowball
     }
 
     /// <summary>Loses its flakes one by one, from the top. They end up in the snow under it, so that it slowly sinks away.</summary>
-    private void SinkIn(float dt)
+    public void SinkIn(float dt)
     {
         _untilSinks -= dt;
         if (_untilSinks > 0)
@@ -416,7 +446,8 @@ public sealed class Snowball
         var outer = Array.FindLastIndex(_held, p => p.Any(q => q.Size != NoFlake));
         var top = Swap((outer, FindFlakeIn(outer, Position - new Vector2(0, 2 * Radius))), new Held { Size = NoFlake });
         Count--;
-        LeaveBehind(top.Size, 8 * _lane.PixelSize);
+        // A snowman is a lot of snow for one place.
+        Foot.LeaveBehind(top.Size, (Snowman == null ? 8 : 20) * _lane.PixelSize);
     }
 
     #endregion

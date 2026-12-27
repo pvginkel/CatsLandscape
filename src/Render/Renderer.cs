@@ -239,11 +239,13 @@ public sealed unsafe class Renderer : IDisposable
         for (var lane = 0; lane < SnowScene.LaneCount; lane++)
         {
             first[lane] = count;
+            count += scene.WriteThings(lane, target[count..], false);
             foreach (var cat in scene.Cats)
             {
                 if (cat.LaneIndex == lane && count < MaxCats)
                     target[count++] = cat.ToSprite();
             }
+            count += scene.WriteThings(lane, target[count..], true);
         }
         first[^1] = count;
         _context.Unmap(_cats, 0);

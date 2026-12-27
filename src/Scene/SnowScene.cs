@@ -80,6 +80,8 @@ public sealed class SnowScene
                 foreach (var flake in before.Flakes)
                     lane.Snow.Restore(flake);
                 lane.Snow.RestoreFirmness(before.Firmness);
+                if (before.Snowman is { } snowman && !Lanes.Take(i).Any(p => p.Balls.Snowman != null))
+                    lane.Balls.Restore(snowman);
                 foreach (var ball in before.Balls)
                     lane.Balls.Restore(ball);
             }
@@ -105,6 +107,8 @@ public sealed class SnowScene
     public Lane[] Lanes { get; }
     public IReadOnlyList<Cat> Cats => _cats;
     public CatGroup Group { get; }
+    /// <summary>There is never more than one, also counting one that isn't finished.</summary>
+    public Snowman? Snowman => Lanes.Select(p => p.Balls.Snowman).FirstOrDefault(p => p != null);
 
     /// <summary>Where the mouse is, or null while it is not over the bare desktop.</summary>
     public Vector2? Mouse => _mouse;
@@ -119,7 +123,7 @@ public sealed class SnowScene
     public int FallingCount => _flakes.Sum(p => p.Count);
 
     public SavedSnow GetSnow() =>
-        new(Lanes.Select(p => new SavedLane(p.Shape, p.Snow.GetLying().ToList(), p.Snow.GetFirmness(), p.Balls.All.Select(q => q.ToSaved()).ToList())).ToList());
+        new(Lanes.Select(p => new SavedLane(p.Shape, p.Snow.GetLying().ToList(), p.Snow.GetFirmness(), p.Balls.GetLoose(), p.Balls.Snowman?.ToSaved())).ToList());
 
     /// <param name="mouse">The mouse position in the scene, or null while it is not over the bare desktop.</param>
     public void Update(float dt, Vector2? mouse)
@@ -136,6 +140,9 @@ public sealed class SnowScene
             Lanes[i].Flying.Update(dt, (position, size, side) => IsCaught(lane, position, size, side, true));
             Lanes[i].Snow.Update(dt);
             Lanes[i].Balls.Update(dt);
+            foreach (var hat in Lanes[i].Hats)
+                hat.Update(dt);
+            Lanes[i].Hats.RemoveAll(p => p.IsGone);
         }
         Group.Update(dt, MouseRest);
         foreach (var cat in _cats)
@@ -154,8 +161,14 @@ public sealed class SnowScene
         return Lanes[lane].Balls.TryCatch(position, size);
     }
 
-    /// <summary>Whether there is room for another snowball on a hill.</summary>
-    public bool MayMakeBall(Lane lane) => lane.Balls.All.Count < Snowballs.Most && Lanes.Sum(p => p.Balls.All.Count) < Snowballs.MostTogether;
+    /// <summary>Whether there is room for another snowball on a hill. Always for the two that an unfinished snowman still needs.</summary>
+    public bool MayMakeBall(Lane lane) => lane.Balls.LooseCount < Snowballs.Most
+        && (lane.Balls.Snowman is { IsFinished: false } || Lanes.Sum(p => p.Balls.LooseCount) < Snowballs.MostTogether);
+
+    /// <summary>Makes a ball that lies still the lowest one of a snowman. Null if it is too small or too large, if the snow isn't level there, or if there is a snowman already.</summary>
+    public Snowman? StartSnowman(Lane lane, Snowball ball) =>
+        Snowman == null && !ball.IsGone && ball.IsAtRest && lane.Balls.All.Contains(ball) && ball.Count >= Snowman.BaseSize.Least && ball.Count <= Snowman.BaseSize.Most
+            ? lane.Balls.StartSnowman(ball) : null;
 
     /// <summary>Writes the dots of the snow that lies on one lane, with the balls in front of it, and returns how many there are.</summary>
     public int WriteLyingDots(int lane, Span<Dot> target)
@@ -175,6 +188,18 @@ public sealed class SnowScene
         }
         count += Lanes[lane].Snow.WriteDots(target[count..], (position, size) => ToDot(lane, position, size));
         return count + Lanes[lane].Balls.WriteDots(target[count..], (position, size) => ToDot(lane, position, size));
+    }
+
+    /// <summary>Writes the drawings that aren't cats, those behind the cats of a lane or those in front of them, and returns how many there are.</summary>
+    public int WriteThings(int lane, Span<Sprite> target, bool isInFront)
+    {
+        var count = isInFront ? 0 : Lanes[lane].Balls.Snowman?.WriteSprites(target) ?? 0;
+        foreach (var hat in Lanes[lane].Hats)
+        {
+            if (hat.IsCarried == isInFront && count < target.Length)
+                target[count++] = hat.ToSprite();
+        }
+        return count;
     }
 
     /// <summary>The same for all other snow: what falls, what a cat throws up and what lies on its back.</summary>
@@ -290,8 +315,8 @@ public sealed class SnowScene
         if (_pushedBall is not { IsGone: false } || !IsTouching(_pushedBall, mouse))
         {
             // Nearer hills hide what is behind them.
-            var lane = Array.FindLastIndex(Lanes, p => p.Balls.All.Any(q => IsTouching(q, mouse)));
-            _pushedBall = lane >= 0 && mouse.Y < GetNearerCover(lane, mouse.X) ? Lanes[lane].Balls.All.First(p => IsTouching(p, mouse)) : null;
+            var lane = Array.FindLastIndex(Lanes, p => p.Balls.All.Any(q => q.Snowman == null && IsTouching(q, mouse)));
+            _pushedBall = lane >= 0 && mouse.Y < GetNearerCover(lane, mouse.X) ? Lanes[lane].Balls.All.First(p => p.Snowman == null && IsTouching(p, mouse)) : null;
             _pushedTo = 0;
         }
         if (_pushedBall is not { } ball)
