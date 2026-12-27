@@ -1,0 +1,7 @@
+bin/
+obj/
+.vs/
+*.user
+
+# The published app, with its settings and saved snow
+/app/

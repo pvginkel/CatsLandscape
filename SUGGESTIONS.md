@@ -1,0 +1,246 @@
+# Snow landscape with cats: suggestions
+
+An animated Windows desktop background: dark, snowing, with cats playing in the snow. The mouse stirs up the air, and the cats react to it.
+
+Status on 27 December 2026: the desktop layer, the tray menu and the snow are built. The snow consists of real flakes on a grid (section 3). Shifting and the mouse were rebuilt after your feedback and wait for your verdict. No cats yet.
+
+## Running it
+
+The source is in `src`. To build the app, exit it if it is running, and run this in the `src` folder:
+
+```powershell
+dotnet publish -c Release --no-self-contained -o ../app
+```
+
+Then start `app/SnowLandscape.exe`. It needs no installation, and keeps its settings in `settings.json` next to it. Right-click the snowflake in the tray for the menu: monitors, snowfall, pause, start with Windows, exit.
+
+To check a change to the look without waiting for snow to pile up, let it draw a picture after a number of simulated seconds:
+
+```powershell
+../app/SnowLandscape.exe --snapshot C:\Temp\snow.png 600 normal stir
+```
+
+`light`, `normal` or `heavy` sets the snowfall. `stir` adds a fast sweep of the mouse, and `push` a slow push through the nearest hill.
+
+## Recommendation in short
+
+- **Scene:** layered depth. The cats are flat sprites, but the ground runs from near to far, so they can trot into the background and play in groups further away. A few props to jump on cover the platform idea.
+- **Cats:** pixel art, starting from a free pack of six cats. We draw the missing snow moves ourselves.
+- **Program:** one small C# app that draws behind the desktop icons, with a tray menu to choose monitors.
+- **First step:** prove the "behind the icons" part on this PC, because everything else depends on it. Done, it works.
+
+## What you've already decided
+
+- Layered depth as the scene style (option C below).
+- Dark background, snow that falls and piles up at the bottom.
+- Cats instead of the mascot: rolling, attacking the snow, building a snowman.
+- Real snow: every flake that lands stays, with its own size, and piles behave physically. Cats and the mouse move those same flakes. Lying snow is on a grid.
+- Snow is 5 to 10 layers deep. A pile that gets too big holds just a bit too long, and then a lot of it slides out over its surroundings at once.
+- Shifting snow obeys gravity: it only goes down, so valleys fill up. Part of the flakes vanishes during a shift, and never at any other moment.
+- Snow falls unevenly, so that piles form.
+- The hills are filled with old snow below the real snow.
+- The front snow lies on the bottom of the screen.
+- The snow is still there after a restart.
+- A fast mouse gives a breeze. A slow one in the snow is like a flake dragged through it: the snow closes behind it, and only going back and forth on purpose changes a pile.
+- A resting mouse attracts the cats after a few seconds. If it hangs too high, they pile up snow to reach it, however long that takes.
+- No interaction with other windows.
+- It runs on the monitor with the taskbar. A right-click menu on the tray icon has a checkbox per monitor, and by default only the taskbar monitor is ticked.
+
+## 1. Scene style
+
+![Sketch of the four scene options](scene-options.svg)
+
+| Option | What it gives | What it costs |
+|---|---|---|
+| **A. Flat strip** | Cats run left and right along the bottom. Simple, and closest to what you saw. | Most of a 4K screen stays empty. Groups get in each other's way. |
+| **B. Platforms** | Ledges at different heights, with cats jumping between them. | Looks like a game level more than a landscape. Ledges end up behind your desktop icons. Cats need route finding. |
+| **C. Layered depth** (recommended) | Near and far snow hills. Cats get smaller as they walk away, and groups play at different distances. | Slightly more work than A: sorting by depth and choosing sizes. |
+| **D. Full 3D** | Real depth, lighting and camera movement. | Needs 3D cats with custom animations for every move. That is by far the most work, and the easiest to end up looking cheap. |
+
+**Why C:** it gives you the part of 3D you described (cats running off into the distance, groups further away) and still uses flat drawings. Every new cat move is then a handful of small frames, not a 3D animation.
+
+How it would look:
+
+- The bottom 30% or so of the screen is ground, seen slightly from above, in four lanes from near to far (the sketch shows three).
+- Far lanes are smaller and dimmer. Snow also falls at different depths, so near flakes are larger and faster.
+- Cats switch lanes by trotting diagonally up or down a slope.
+- Pixel art only looks clean at whole-number sizes, so each lane has a fixed one. At 4K, a 20×14 pixel cat is drawn at 8×, 6×, 5× and 4×, which makes it 160 pixels wide up close and 80 far away.
+- Two or three props, such as a tree stump, a fence and a log, collect snow and give the cats something to jump on.
+- The nearest ground line sits above the taskbar, so nothing plays out behind it.
+
+## 2. The cats
+
+### Art
+
+| Source | Verdict |
+|---|---|
+| [Pet Cats Pack by LuizMelo](https://luizmelo.itch.io/pet-cat-pack) (recommended) | Six realistic-looking cats, 12 animations each: idle, walk, run, meow, lie down, scratch, sleep, sit, lick, stretch. Free and CC0, so we can change it freely. |
+| [Cat Player Asset by JumpButton](https://jumpbutton.itch.io/cat-player-asset) | Free for personal use, and has jump, fall and attack. But it is one upright, big-headed platformer character, not a playful cat. |
+| [Catset by seethingswarm](https://seethingswarm.itch.io/catset) | Five cats with 23 animations, including jump, sneak, dash and climb. Costs $14.99 or more. Worth a look if you want better jumping without drawing it. |
+| Drawn from scratch | Full control, but a convincing four-legged walk is hard to draw. Not where I'd start. |
+
+Pet Cats Pack has no snow moves, so we would add these in the same style: crouch and wiggle, pounce, roll, shake off snow, dig, push a snowball, and bat upwards with a paw. At 20×14 pixels that is manageable.
+
+One thing to watch: the black cat will disappear against a dark background. A thin light outline, or keeping it against snow, solves that.
+
+### What they do
+
+**Alone:** wander, sit and watch the snow, wash, stretch, roll, dig, snap at flakes, dive head first into a drift, and curl up asleep until snow covers them. Snow builds up on a cat that sits still, and it shakes it off now and then.
+
+**Together:** chase each other, ambush a cat that isn't looking, roll a snowball that grows as it moves, and sleep in a heap.
+
+**The snowman:** a slow project over 10 to 20 minutes. Two cats roll the base, then the middle, then the head, and a hat goes on. It stands for a while, until another cat can't resist jumping on it.
+
+**Personalities:** each cat has its own mix of playful, lazy, curious and grumpy. That alone keeps six cats from looking like six copies.
+
+**Pace:** quiet most of the time, with bursts of play. A background that is busy all day gets annoying, so the tray menu gets a "liveliness" setting.
+
+## 3. Snow and mouse
+
+The first version drew a dot pattern on the hills that rose as snow landed. The snow is now real: what lies on the ground is only what fell there.
+
+### Every flake is real, on a grid
+
+- A flake that lands stays as the same dot, with the same size and brightness. Flakes come in different sizes, and on hills further away all of them are smaller.
+- Falling flakes move freely. Lying flakes each take one spot on a square grid, as in Claude Desktop. On a 4K screen the dots are 16, 12, 10 and 8 pixels apart, from the nearest hill to the farthest (Claude Desktop: 17).
+- The grid looks deliberate, and it keeps the physics simple: every movement is a flake gliding to a neighbouring spot.
+- It also suits pixel cats. One grid cell is exactly two cat pixels wide on every hill, so cats and snow look like parts of the same picture.
+- Each of the four hills starts bare and slowly gets covered. The nearest one is not a slope: its snow lies on the bottom of the screen, on top of the taskbar.
+- A flake with nothing under it falls, and it rolls off a step that is higher than one flake.
+- Snow comes down thicker in some places than in others, up to about 35 times. Those places move slowly, so new piles keep forming elsewhere.
+- **Old snow:** small, dim flakes fill each hill from its bare ground down to the next hill. They never move, and they are the only flakes that didn't really fall. This replaces the black under the hills ([the options we compared](hill-options.png)).
+
+### Shifting
+
+- A pile gives way when its sides get too steep. The deeper the snow, the sooner that happens. Not every place holds equally well, so piles don't all go at the same height.
+- Then everything within 18 to 36 grid cells on both sides comes loose at once. It slides down until the slope is gentle, and takes along snow that it runs into. The start is abrupt, and it comes to rest within about a second.
+- No flake ever ends up higher than it was. A valley between two piles fills up.
+- About a third of the loose flakes vanish while they move: 20% in thin snow, up to 60% in the middle of deep snow. That is the only way snow disappears, and it's what keeps the depth in balance.
+- Snow clings to the ground a little. Without that, the steep parts of the far hills would be swept bare.
+- With normal snowfall, each hill shifts about four times a minute. On average a hill stays between about 6.5 and 11 layers. A pile can be up to 17 high before it goes, and a thin spot about 5.
+- In normal snowfall a bare hill reaches 7 layers after 3 to 5 minutes.
+
+### The snow is kept
+
+The snow on the hills is saved when the app exits, when it pauses, and every few minutes. The next start continues with the same hills and the same flakes. Each monitor has its own file in the `snow` folder next to the app. Delete that file, with the app closed, to start with bare hills.
+
+### Mouse
+
+- **Fast:** a light breeze. Falling flakes near the mouse swirl a little, and the snow on the ground stays put.
+- **Slow, in the snow:** as if you drag an invisible flake through it. The flakes in its way move ahead and up, a small bump travels along with it, and the snow above drops into the place behind it at once. There are no holes and no tunnels.
+- One stroke changes no column by more than two layers. Going the same way over and over does move snow: twelve strokes gave a pile seven layers higher.
+- **Resting:** the snow closes around the mouse.
+- Snow you pile up too high shifts like any other pile.
+- The mouse touches the hill you see under it, and stays on that hill until it leaves the snow.
+
+### Where to adjust it
+
+- **Reach of the mouse:** `GetReach` (in the snow), and the last number of `_wind.Push` in `MoveMouse` (breeze), in `SnowScene.cs`.
+- **Strength of the breeze:** the two numbers in `MoveMouse`.
+- **How slow is slow:** full push below 700 pixels per second, none above 1400, in `TouchSnow`.
+- **Shifting:** the numbers at the top of `SnowPack.cs`: how steep and how heavy before a pile goes, how gentle it ends, how wide a shift is and how much vanishes.
+- **How uneven the snow falls:** `Unevenness` at the top of `SnowScene.cs`.
+- **Old snow:** `GetOldSnow` in `Lane.cs`.
+- **Shape and place of the hills:** `Lane.cs`.
+
+### Cats and the mouse
+
+Cats push snow the same way as the mouse, with their paws and bodies as solid shapes. Tracks, digging, rolling and diving into a drift then come from the same physics, not from separate tricks.
+
+A slow or resting mouse is also what gets their attention:
+
+| Mouse | Cats |
+|---|---|
+| Darts past | Nearby playful cats chase it and pounce |
+| Moves slowly nearby | Heads turn and ears go up, then a crouch and a wiggle |
+| **Burrows through the snow** | They follow the moving bump with their eyes, stalk it, and dive in head first. They come up with snow on their head |
+| Disappears deep in the snow | They listen at the last bump and dig there |
+| Rests on the screen for a few seconds | One cat notices, then others. They walk or run towards it, also from other hills |
+| Hangs within reach | They stand up, bat at it and jump |
+| **Hangs too high** | They push snow into a pile under it, climb up and try again. If it is still too high, they make the pile bigger |
+| Stays there | The pile keeps growing, slowly. Reaching it can take 20 minutes, with breaks to wash, nap or argue |
+| Moves away halfway | An offended look at the pile. They start again somewhere else, or play on the pile they made |
+| Fast gust | Ears flat, a shake, an offended look |
+
+- The pile is made of the flakes that are really there, so cats have to fetch snow from further away as it grows. New snow keeps falling on it too.
+- Loose snow can't be piled steeper than the grid allows. Cats can press snow down so it holds, which is also what a snowman needs.
+- Everything works on everything: you move the snow, the snow moves the cats, and the cats move the snow and chase you.
+- When the snow shifts, cats feel it under their feet: they stop, ears up, look down, and a nervous one jumps away.
+- This only happens while the mouse is over the bare desktop. Over another program, or on another monitor, the cats ignore it.
+
+## 4. How it works on Windows
+
+### Drawing behind the icons
+
+There is no official way to do this, but there is a well-known trick that live wallpaper apps use. It changed in Windows 11 24H2, so many older examples no longer work.
+
+I checked this PC (Windows 11 26H2, build 26300), and it has the new layout. The steps are:
+
+1. Ask the desktop window (`Progman`) to split off the wallpaper, using message `0x052C`.
+2. Add our window as a layered, fully opaque child of `Progman`.
+3. Place it directly under the icons (`SHELLDLL_DefView`) and above the normal wallpaper (`WorkerW`).
+4. Put it back when Explorer restarts or Windows changes the order.
+5. On exit, send the message again to join the icons and the wallpaper.
+
+This matches what [Lively Wallpaper](https://github.com/rocksdanister/lively) does, and Microsoft's explanation quoted in [Lively issue 2074](https://github.com/lively-community/lively/issues/2074). Lively is GPL-licensed, so we use the technique and write our own code.
+
+**What we found on this PC:** after step 1, Windows draws one picture across all monitors, whatever the wallpaper settings say. That moved the photo on the monitor without snow by half a screen. So on monitors that aren't ticked, the app draws the normal wallpaper itself, following the Windows settings.
+
+Two things not to do: send the message in any other form than the app does (the split then can't be undone without restarting Explorer), or refresh the wallpaper with `SystemParametersInfo` (the wallpaper goes black).
+
+**The risk:** a future Windows update can break it again, as 24H2 did. The app should then fall back to doing nothing, leaving your normal wallpaper in place.
+
+### Mouse
+
+A window behind the icons gets no mouse events. The app instead reads the mouse position once per frame, which is enough for both airflow and cats. Your icons and right-click menu keep working as usual.
+
+### Monitors and tray menu
+
+Both monitors are 4K. Only the main one has a taskbar, and that is the default. Each ticked monitor gets its own window and its own scene.
+
+The tray menu:
+
+- a checkbox per monitor
+- snowfall: light, normal, heavy
+- pause
+- start with Windows
+- exit
+- later: number of cats, and liveliness
+
+### Performance
+
+Measured on this PC with normal snowfall on one 4K monitor: about 7.5% of one processor core, 95 MB of memory and 2% of the RTX 2070. The app stops drawing when a full-screen or maximised window hides the monitor, when the PC is locked, and when the screen is off.
+
+### Technology
+
+| Option | Verdict |
+|---|---|
+| **C# with Direct3D 11** (recommended) | One small program with full control over the window. You already have the .NET 11 SDK. [Vortice](https://github.com/amerkoleci/Vortice.Windows) gives C# access to Direct3D; its newest version is a 4.0 beta, so we use 3.9.0, the last stable one. |
+| Web page inside a C# app (WebView2) | Fastest for trying out looks, but keeps a browser engine running all day. |
+| Web page inside Lively Wallpaper | No desktop code to write, but you depend on another app, and the tray menu is theirs. |
+| Godot or Unity | Makes sense for full 3D (option D). Heavy for this. |
+
+The scene knows nothing about Windows, so it can also be drawn straight to a picture. That makes it much easier to test and adjust.
+
+## 5. Build order
+
+Each step ends with something you can look at.
+
+1. **Desktop layer** (built): a dark window behind the icons on the right monitor, with the tray menu. Check that icons still work and that it survives an Explorer restart.
+2. **Snow** (built, waiting for your verdict): falling, airflow, piling up, shifting, dragging the mouse through it, kept between runs.
+3. **One cat:** walks, sits, rolls, shakes off snow, reacts to the mouse.
+4. **Depth and more cats:** lanes, props, personalities, chasing.
+5. **Snowballs and the snowman.**
+
+## 6. Still open
+
+1. **Cat look:** are you happy with small pixel cats, or do you want something smoother? Smoother means drawing our own.
+2. **Your own cats:** should any of them look like real cats you know? Recolouring a sprite is easy.
+3. **Earlier work:** if you already have a walking cat you like, we could use that.
+
+## What has and hasn't been checked
+
+- **Checked on this PC, desktop layer:** the snow sits behind the icons and above the wallpaper; the other monitor keeps its own photo; both monitors ticked; a second start does nothing. After an Explorer restart the snow comes back by itself. Exiting brings back the original desktop exactly, and after a crash the next start and exit does the same.
+- **Checked on this PC, snow:** after an exit and a new start, the same hills and snow are back.
+- **Checked in a simulation:** steep piles roll out until no step is higher than one flake; no two flakes share a spot, and none keep hanging in the air; in nine minutes of snow on all hills no flake ever ended up higher; with normal and heavy snowfall every hill stays between 6 and 11 layers on average, with light snowfall between 5 and 12; the mouse loses no flakes and leaves no holes; a fast sweep moves no lying snow; a damaged or missing snow file gives bare hills.
+- **Not checked:** how dragging through the snow feels with a real mouse, and how a shift looks in motion (only seen as separate pictures); clicking through the tray menu; pausing under a full-screen window, on lock or with the screen off.

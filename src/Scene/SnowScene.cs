@@ -1,0 +1,294 @@
+using System.Numerics;
+using System.Runtime.InteropServices;
+
+namespace SnowLandscape.Scene;
+
+public enum Snowfall
+{
+    Light,
+    Normal,
+    Heavy
+}
+
+/// <summary>A round dot as the graphics card receives it.</summary>
+[StructLayout(LayoutKind.Sequential)]
+public readonly record struct Dot(float X, float Y, float Radius, float Opacity);
+
+/// <summary>
+/// Everything that moves: flakes falling at several distances, the hills they land on, the wind
+/// a fast mouse stirs up and the snow a slow one pushes. Knows nothing about windows or drawing.
+/// </summary>
+public sealed class SnowScene
+{
+    public const int LaneCount = 4;
+
+    // 0 is the same everywhere. At 1 the thickest snowfall can be 7 times the thinnest, at 2 already 50 times.
+    private const float Unevenness = 1.8f;
+
+    private struct Flake
+    {
+        public Vector2 Position;
+        public Vector2 Velocity;
+        public float FallSpeed;
+        public float Sway;
+        public float SwayRate;
+        public Look Look;
+    }
+
+    private readonly float _height;
+    private readonly float _scale;
+    private readonly Random _random;
+    private readonly WindField _wind;
+    private readonly List<Flake>[] _flakes = new List<Flake>[LaneCount];
+    private readonly float[] _spawnDebt = new float[LaneCount];
+    private float _time;
+
+    private Vector2? _mouse;
+    private Vector2 _mouseVelocity;
+    private float _firmness;
+    private Lane? _touchedLane;
+
+    /// <param name="groundBottom">Where the visible ground ends: the top of the taskbar, if there is one.</param>
+    /// <param name="saved">Snow from an earlier run, or null to start with bare hills.</param>
+    public SnowScene(int width, int height, int groundBottom, Snowfall snowfall, SavedSnow? saved = null, int? seed = null)
+    {
+        _height = height;
+        _scale = height / 2160f;
+        _random = seed is { } value ? new Random(value) : new Random();
+        _wind = new WindField(width, height, 32 * _scale);
+        Snowfall = snowfall;
+
+        Lanes = new Lane[LaneCount];
+        for (var i = 0; i < LaneCount; i++)
+        {
+            var before = saved?.Lanes[i];
+            var lane = Lanes[i] = new Lane(i, LaneCount, width, height, groundBottom, before?.Shape ?? _random.NextSingle(), _random);
+            if (before != null)
+            {
+                foreach (var flake in before.Flakes)
+                    lane.Snow.Restore(flake);
+            }
+
+            _flakes[i] = [];
+            for (var j = 0; j < TargetCount(i); j++)
+            {
+                var flake = NewFlake(lane);
+                flake.Position.Y = _random.NextSingle() * lane.Level;
+                _flakes[i].Add(flake);
+            }
+        }
+    }
+
+    public Lane[] Lanes { get; }
+    public Snowfall Snowfall { get; set; }
+    public int FallingCount => _flakes.Sum(p => p.Count);
+
+    public SavedSnow GetSnow() =>
+        new(Lanes.Select(p => new SavedLane(p.Shape, p.Snow.GetLying().ToList())).ToList());
+
+    /// <param name="mouse">The mouse position in the scene, or null while it is not over the bare desktop.</param>
+    public void Update(float dt, Vector2? mouse)
+    {
+        _time += dt;
+        MoveMouse(dt, mouse);
+        _wind.Update(dt);
+
+        for (var i = 0; i < LaneCount; i++)
+        {
+            AddFlakes(i, dt);
+            MoveFlakes(i, dt);
+            Lanes[i].Snow.Update(dt);
+        }
+    }
+
+    /// <summary>Writes the dots of one lane and returns how many there are.</summary>
+    public int WriteDots(int lane, Span<Dot> target)
+    {
+        var count = 0;
+        foreach (var column in Lanes[lane].OldSnow)
+        {
+            if (column.Length == 0)
+                continue;
+            var cover = GetNearerCover(lane, column[0].X);
+            foreach (var dot in column)
+            {
+                if (count == target.Length || dot.Y + dot.Radius >= cover)
+                    break;
+                target[count++] = FadeOut(dot, cover);
+            }
+        }
+        count += Lanes[lane].Snow.WriteDots(target[count..], (position, look) => ToDot(lane, position, look));
+        foreach (ref readonly var flake in CollectionsMarshal.AsSpan(_flakes[lane]))
+        {
+            if (count == target.Length)
+                break;
+            target[count++] = ToDot(lane, flake.Position, flake.Look);
+        }
+        return count;
+    }
+
+    private Dot ToDot(int lane, Vector2 position, Look look) =>
+        FadeOut(Lanes[lane].ToDot(position, look), GetNearerCover(lane, position.X));
+
+    /// <summary>Fades a dot out before it disappears behind a nearer hill, because half dots spoil the grid.</summary>
+    private Dot FadeOut(Dot dot, float cover) =>
+        dot with { Opacity = dot.Opacity * Math.Clamp((cover - dot.Y - dot.Radius) / (5 * _scale), 0, 1) };
+
+    /// <summary>Y of the highest snow in front of a lane, at this X.</summary>
+    private float GetNearerCover(int lane, float x)
+    {
+        var cover = float.MaxValue;
+        for (var i = lane + 1; i < LaneCount; i++)
+            cover = MathF.Min(cover, Lanes[i].Snow.GetCover(x));
+        return cover;
+    }
+
+    private void MoveMouse(float dt, Vector2? mouse)
+    {
+        // Coming back from another window is a jump, not a gust.
+        var velocity = mouse is { } to && _mouse is { } from && dt > 0 ? (to - from) / dt : Vector2.Zero;
+        if (velocity != Vector2.Zero)
+        {
+            var gust = velocity * 0.19f;
+            var limit = 820 * _scale;
+            if (gust.Length() > limit)
+                gust *= limit / gust.Length();
+            _wind.Push(_mouse!.Value, mouse!.Value, gust, 52 * _scale);
+        }
+        _mouse = mouse;
+        _mouseVelocity += (velocity - _mouseVelocity) * (1 - MathF.Exp(-dt / 0.06f));
+        TouchSnow(dt);
+    }
+
+    /// <summary>
+    /// A slow mouse in the snow is like a flake that is dragged through it: it takes along a few
+    /// others, and the snow closes behind it. Only going back and forth on purpose changes a pile.
+    /// A fast mouse is only passing, and one that rests has the snow close around it.
+    /// </summary>
+    private void TouchSnow(float dt)
+    {
+        var speed = _mouse == null ? 0 : _mouseVelocity.Length() / _scale;
+        var wanted = MathF.Min(speed / 40, 1) * (1 - Math.Clamp((speed - 700) / 700, 0, 1));
+        // It gets firm in a moment, so that a mouse braking on its way to the taskbar leaves no marks.
+        _firmness += (wanted - _firmness) * (1 - MathF.Exp(-dt / (wanted < _firmness ? 0.05f : 0.25f)));
+
+        var lane = _mouse is { } mouse && _firmness > 0.3f ? FindTouchedLane(mouse) : null;
+        if (lane != _touchedLane)
+            _touchedLane?.Snow.Drag(default, 0, default);
+        _touchedLane = lane;
+        lane?.Snow.Drag(_mouse!.Value, GetReach(lane) * _firmness, _mouseVelocity);
+    }
+
+    /// <summary>How far the mouse reaches into the snow around it: about one flake.</summary>
+    private static float GetReach(Lane lane) => 0.9f * lane.Spacing;
+
+    /// <summary>The mouse touches the hill you see under it, and stays with it until it leaves the snow.</summary>
+    private Lane? FindTouchedLane(Vector2 mouse)
+    {
+        var seen = Lanes.LastOrDefault(p => p.Snow.IsReached(mouse, 0)) ?? Lanes.LastOrDefault(p => p.Snow.IsReached(mouse, GetReach(p)));
+        if (_touchedLane is not { } current || seen == current || !current.Snow.IsReached(mouse, GetReach(current)))
+            return seen;
+
+        // A nearer hill takes over once the mouse is clearly in front of it, not when it only grazes the edge.
+        return seen!.Nearness > current.Nearness && seen.Snow.IsReached(mouse, -GetReach(seen)) ? seen : current;
+    }
+
+    private int TargetCount(int lane)
+    {
+        var total = Snowfall switch
+        {
+            Snowfall.Light => 420,
+            Snowfall.Heavy => 2600,
+            _ => 1100
+        };
+        // Far away there is more air to look through, so more and smaller flakes.
+        ReadOnlySpan<float> share = [0.34f, 0.28f, 0.22f, 0.16f];
+        return (int)(total * share[lane]);
+    }
+
+    private float AverageFallSpeed(Lane lane) => lane.Mix(52, 128) * _scale;
+
+    private Flake NewFlake(Lane lane)
+    {
+        // More small flakes than large ones.
+        var size = MathF.Pow(_random.NextSingle(), 1.5f);
+        var speed = AverageFallSpeed(lane) * (0.75f + 0.6f * size);
+        return new Flake
+        {
+            Position = new Vector2(PickPlace(lane), -10 * _scale),
+            Velocity = new Vector2(0, speed),
+            FallSpeed = speed,
+            Sway = _random.NextSingle() * MathF.Tau,
+            SwayRate = 0.5f + _random.NextSingle(),
+            Look = new Look(size, _random.NextSingle())
+        };
+    }
+
+    /// <summary>
+    /// Snow comes down thicker in some places than in others, and those places slowly move. That
+    /// is what makes piles.
+    /// </summary>
+    private float PickPlace(Lane lane)
+    {
+        while (true)
+        {
+            var x = lane.Left + _random.NextSingle() * (lane.Right - lane.Left);
+            // In columns, so that piles on all hills are about equally steep.
+            var column = x / lane.Spacing;
+            var start = 40 * lane.Shape;
+            var thickness = 0.45f * MathF.Sin(column * 0.06f + _time * 0.003f + start)
+                          + 0.35f * MathF.Sin(column * 0.11f - _time * 0.005f + 2.3f * start)
+                          + 0.20f * MathF.Sin(column * 0.19f + _time * 0.008f + 4.1f * start);
+            if (_random.NextSingle() < MathF.Exp(Unevenness * (thickness - 1)))
+                return x;
+        }
+    }
+
+    private void AddFlakes(int index, float dt)
+    {
+        var lane = Lanes[index];
+        var missing = TargetCount(index) - _flakes[index].Count;
+        if (missing <= 0)
+        {
+            _spawnDebt[index] = 0;
+            return;
+        }
+
+        // Replace landed flakes at the rate they fall, so the sky never fills in visible waves.
+        _spawnDebt[index] += TargetCount(index) * AverageFallSpeed(lane) / lane.Level * 1.15f * dt;
+        for (; _spawnDebt[index] >= 1 && missing > 0; _spawnDebt[index]--, missing--)
+            _flakes[index].Add(NewFlake(lane));
+    }
+
+    private void MoveFlakes(int index, float dt)
+    {
+        var lane = Lanes[index];
+        var flakes = _flakes[index];
+        var follow = lane.Mix(0.45f, 1f);
+        var breeze = (16 * MathF.Sin(_time * 0.11f) + 10 * MathF.Sin(_time * 0.29f + 1.7f)) * lane.Mix(0.6f, 1.3f) * _scale;
+
+        for (var i = flakes.Count - 1; i >= 0; i--)
+        {
+            var flake = flakes[i];
+            var air = _wind.Sample(flake.Position.X, flake.Position.Y) * follow;
+            flake.Sway += flake.SwayRate * dt;
+            var wanted = air + new Vector2(breeze + 14 * _scale * MathF.Sin(flake.Sway), flake.FallSpeed);
+            flake.Velocity += (wanted - flake.Velocity) * (1 - MathF.Exp(-dt / 0.16f));
+            flake.Position += flake.Velocity * dt;
+
+            if (flake.Position.X < lane.Left)
+                flake.Position.X += lane.Right - lane.Left;
+            else if (flake.Position.X >= lane.Right)
+                flake.Position.X -= lane.Right - lane.Left;
+            flake.Position.Y = MathF.Max(flake.Position.Y, -_height * 0.1f);
+
+            if (lane.Snow.TryLand(flake.Position, flake.Velocity.Length(), flake.Look))
+            {
+                flakes[i] = flakes[^1];
+                flakes.RemoveAt(flakes.Count - 1);
+                continue;
+            }
+            flakes[i] = flake;
+        }
+    }
+}
