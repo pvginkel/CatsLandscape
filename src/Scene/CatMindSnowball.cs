@@ -45,8 +45,23 @@ public sealed partial class CatMind
     /// <summary>A ball doesn't roll back over the cat that stands or sits against it.</summary>
     private void HoldBall()
     {
-        if (_ball is { IsGone: false } ball && IsStaying && (ball.Position.X - _cat.Position.X) * _cat.Facing > 0)
-            ball.Push(_cat.Position.X + _cat.Facing * (GetPushDistance(ball) - _cat.Pixel), _cat.Facing);
+        if (_ball is not { IsGone: false } ball || !IsStaying)
+            return;
+        // Also not when it happens to look the other way.
+        var side = ball.Position.X < _cat.Position.X ? -1 : 1;
+        ball.Push(_cat.Position.X + side * (GetPushDistance(ball) - _cat.Pixel), side);
+    }
+
+    /// <summary>
+    /// Pushes a ball along. When that rolls ahead by itself it walks faster the farther it is behind, and
+    /// not in turns: then it would change its pace all the time on a gentle slope.
+    /// </summary>
+    private void Follow(Snowball ball, int side, float slowest, float fastest)
+    {
+        var behind = (GetBehind(ball, side) - _cat.Position.X) * side / _cat.Pixel;
+        _cat.Lean = behind > (_cat.Lean > 0 ? 3 : 1) ? 0 : 0.12f;
+        _cat.Go(Math.Clamp(slowest + 4 * behind, slowest, fastest));
+        ball.Push(_cat.Position.X + side * GetPushDistance(ball), side);
     }
 
     #region Making one
@@ -188,11 +203,7 @@ public sealed partial class CatMind
                 stuckSince = _now;
                 continue;
             }
-            // When it rolls ahead by itself, it has to catch up.
-            var isBehind = (GetBehind(ball, side) - _cat.Position.X) * side > 3 * _cat.Pixel;
-            _cat.Lean = isBehind ? 0 : 0.12f;
-            _cat.Go(isBehind ? Trot : BallSpeed);
-            ball.Push(_cat.Position.X + side * GetPushDistance(ball), side);
+            Follow(ball, side, BallSpeed, Trot);
             yield return null;
         }
         _cat.Lean = 0;
@@ -247,7 +258,7 @@ public sealed partial class CatMind
         for (var until = _now + 5; _now < until && !ball.IsGone && HasRoomAhead() && ((GetBehind(ball, side) - _cat.Position.X) * side > 2 * _cat.Pixel || ball.Speed * side > 10);)
         {
             // Not past it.
-            _cat.Go((GetBehind(ball, side) - _cat.Position.X) * side > 10 * _cat.Pixel ? Trot : Creep);
+            _cat.Go(Math.Clamp(Creep + 2 * ((GetBehind(ball, side) - _cat.Position.X) * side / _cat.Pixel - 5), Creep, Trot));
             yield return null;
         }
         _cat.Stop();

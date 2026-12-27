@@ -95,7 +95,7 @@ There are six cats, and usually three or four of them are in the picture. On ave
 
 **Together:** chase each other, ambush a cat that isn't looking, tumble, and sleep against each other, at most three in a heap. This happens about once every two minutes when two cats are on the same hill.
 
-**Snowballs:** about once every six or seven minutes a cat scrapes a ball together and rolls it over the hill. It grows with the flakes it picks up, to a bit more than the height of a cat. Cats bat at a ball or pounce on it, and then it falls apart. The mouse can roll it too, slowly. One that nobody touches for 10 to 20 minutes sinks away in the snow. There are never more than two on a hill.
+**Snowballs:** about once every six or seven minutes a cat scrapes a ball together and rolls it over the hill. It is solid, and grows with the flakes it picks up, to a bit more than the height of a cat. One that lies around can become part of a snowman. A ball rolls down by itself: slowly on a gentle slope, faster on a steep one. Cats bat at a ball or pounce on it, and then it falls apart. The mouse can roll it too, slowly, also out of the picture. Then a cat makes a new one within a few minutes. One that nobody touches for 10 to 20 minutes sinks away in the snow. There are never more than two on a hill, and three in all.
 
 **The snowman:** a slow project over 10 to 20 minutes. Two cats roll the base, then the middle, then the head, and heave them up. One fetches a hat from outside the picture, and the other makes the face. The first one starts 4 to 10 minutes after the start, and the next one 30 to 60 minutes after the last is gone. It stands for 10 to 40 minutes, until a cat that didn't build it can't resist jumping on it. An unfinished one is still there after a restart, and they go on with it.
 
@@ -109,7 +109,7 @@ There are six cats, and usually three or four of them are in the picture. On ave
 - **Characters:** `Character.cs`.
 - **What they do alone and how often:** the list in `Choose` in `CatMind.cs`.
 - **What they do together:** `CatMindTogether.cs`.
-- **Snowballs:** the numbers at the top of `Snowball.cs` and `Snowballs.cs`. How often: `StartBall` in `CatGroup.cs`.
+- **Snowballs:** the numbers at the top of `Snowball.cs` (`Level` and `Drag` for the rolling) and `Snowballs.cs`. How often: `StartBall` and `MissBall` in `CatGroup.cs`.
 - **Snowman:** the numbers at the top of `SnowmanPlan.cs` (when, where, how long) and `Snowman.cs` (sizes, shoves).
 
 ## 3. Snow and mouse
@@ -257,7 +257,8 @@ Each step ends with something you can look at.
 Ideas for the fine tuning once everything else is done.
 
 - **Snow shifts a little under a walking cat:** as a cat walks over the snow, the flakes under its paws move slightly.
-- **Falling snow behaves less like a fluid:** a cursor that moves through the falling snow now pushes it up a lot, like particles in a liquid. It should look like light snow in air.
+- **Falling snow behaves less like a fluid:** a cursor that moves through the falling snow now pushes it up a lot, like particles in a liquid. It should look like light snow in air. The cursor has half the strength now, which may be enough.
+- **Snow lands on a snowball like it does on a cat:** a flake that lands on a ball is now swapped for one at the bottom, which goes into the snow under it. So falling snow slowly lifts the ball. It should land and stay on top of it instead.
 
 ## For the test round
 
@@ -279,6 +280,9 @@ Known points to check or fix in step 6.
 - Whether a chase flows, or stops and turns too often. That needs a look in motion.
 - Snowballs: how the rolling looks in motion on all four hills, a ball in a large shift, and an hour of heavy snow.
 - Snowballs with the real mouse: back and forth, into a second ball, and with cats around.
+- After a snowball is pushed out of the picture: how long it takes until a cat makes a new one.
+- A snowman that never gets finished (3 of 72 test runs, and 6 of 72 before the balls rolled on gentle slopes): the ball for the head gets stuck between the lowest ball and the middle one, so that one can't be lifted.
+- A rolling ball passes through cats that aren't busy with it for a few seconds, mostly after a shift.
 - A cat racing over a very steep pile was a bit too far above the snow for a moment, in one test run.
 - How snowballs end over several hours: a cat pounces on them, or they sink away.
 - After a cat jumps on the snowman, the snow that lands lifts the cat too quickly, most of all on the farthest hill.

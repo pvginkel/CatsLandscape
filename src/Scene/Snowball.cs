@@ -6,9 +6,9 @@ namespace SnowLandscape.Scene;
 public sealed record SavedBall(float Column, float Angle, float Untouched, IReadOnlyList<(int Place, int Size)> Flakes);
 
 /// <summary>
-/// A ball of real flakes on top of the snow of one hill. They are packed twice as close as in the
-/// snow, in rings around the middle. When the ball rolls the flakes move along their ring by whole
-/// places, so they always are at whole cat pixels from the middle.
+/// A solid ball of real flakes on top of the snow of one hill. They are packed twice as close as in
+/// the snow, in rings around the middle. When the ball rolls the flakes move along their ring by
+/// whole places, so they always are at whole cat pixels from the middle.
 /// </summary>
 public sealed class Snowball
 {
@@ -20,15 +20,26 @@ public sealed class Snowball
     private const float RingWidth = 1.414f;
     // The snow under it isn't level. It sinks this far into the highest part of it, in cat pixels.
     private const float DeepestSink = 2.5f;
-    // Slopes at which it starts to roll by itself, and at which it comes to rest again.
-    private const float Steep = 0.42f;
-    private const float Gentle = 0.22f;
+    // On less of a slope than this it lies still. On more it rolls down, slowly when it isn't steep.
+    private const float Level = 0.04f;
+    // One that lies still needs a bit more of a slope to start. Or it would never rest in a valley, because the snow around it always changes.
+    private const float Start = 0.08f;
+    // A snowman can stand on a bit more.
+    private const float LevelEnough = 0.22f;
     // Part of the gravity that makes it roll. The rest turns it round.
     private const float Pull = 0.7f;
+    // How much of its speed the snow takes away, per second. With this it goes about as fast as it can at a slope of 0.4.
+    private const float Drag = 1.05f;
+    // To both sides, in cat pixels. A flake more or less doesn't matter for where it rolls.
+    private const float SlopeReach = 12;
     // In cat pixels per second.
     private const float Fastest = 75;
     private const float FastestPush = 130;
     private const float FastestRelease = 45;
+    // Once its middle is out of the picture it rolls on at least this fast.
+    private const float Leaving = 15;
+    // How bright it is between its flakes, compared to them.
+    private const float Fill = 0.93f;
     // Seconds between two flakes of a ball that nobody wants any more.
     private const float SinkSeconds = 0.15f;
 
@@ -77,12 +88,14 @@ public sealed class Snowball
     public float Untouched { get; private set; }
     /// <summary>When nobody touches it for this long, it sinks away into the snow.</summary>
     public float KeepSeconds { get; set; }
-    /// <summary>Whether it has fallen apart.</summary>
+    /// <summary>Whether it has fallen apart or rolled out of the picture.</summary>
     public bool IsGone { get; private set; }
+    /// <summary>Whether it has rolled out of the picture.</summary>
+    public bool HasLeft { get; private set; }
     /// <summary>The one that it is a part of, or on its way up to. That moves it, and nobody can push it or make it roll.</summary>
     public Snowman? Snowman { get; set; }
-    /// <summary>Whether it lies still, on snow that is about level.</summary>
-    public bool IsAtRest => Speed == 0 && _push == null && MathF.Abs(GetSlope()) < Gentle;
+    /// <summary>Whether it lies about still, on snow that is level enough for a snowman.</summary>
+    public bool IsAtRest => MathF.Abs(Speed) < 10 && _push == null && MathF.Abs(GetSlope()) < LevelEnough;
 
     /// <summary>The ball that lies on the snow under it.</summary>
     private Snowball Foot => Snowman?.Base ?? this;
@@ -195,21 +208,25 @@ public sealed class Snowball
         IsGone = true;
     }
 
-    /// <summary>First a disc that hides what is behind it, and then the flakes.</summary>
+    /// <summary>First the whole ball, and then its flakes, that are a bit brighter. They show how it rolls.</summary>
     public int WriteDots(Span<Dot> target, Func<Vector2, int, Dot> toDot)
     {
         if (target.Length <= Count || Count == 0)
             return 0;
         var middle = GetDrawnMiddle();
-        // A dark edge all around, but it doesn't hide the snow that the ball lies on.
-        target[0] = Dot.Hide(middle - new Vector2(0, 0.4f * _lane.PixelSize), Radius + 0.7f * _lane.PixelSize);
+        target[0] = Dot.Solid(middle, Radius, Fill * _lane.ToDot(middle, FlakeSize.Smallest).Opacity);
         var count = 1;
         for (var ring = 0; ring < _held.Length; ring++)
         {
             for (var place = 0; place < _held[ring].Length; place++)
             {
-                if (_held[ring][place] is { Size: not NoFlake } flake)
-                    target[count++] = toDot(GetPlace(ring, place) - Position + middle + flake.Offset, flake.Size);
+                if (_held[ring][place] is not { Size: not NoFlake } flake)
+                    continue;
+                var aside = GetPlace(ring, place) - Position;
+                var dot = toDot(aside + middle + flake.Offset, flake.Size);
+                // Its edge is smooth: only flakes that are still on their way stick out.
+                if (flake.Offset != default || aside.Length() + dot.Radius <= Radius)
+                    target[count++] = dot;
             }
         }
         return count;
@@ -236,7 +253,8 @@ public sealed class Snowball
             ball._held[ring][place].Size = Math.Clamp(size, FlakeSize.Smallest, FlakeSize.Largest);
             ball.Count++;
         }
-        var x = ball.KeepInside(ball.Position.X);
+        var (left, right) = ball.GetEdges();
+        var x = Math.Clamp(ball.Position.X, left + ball.Radius, right - ball.Radius);
         ball.Position = new Vector2(x, ball.GetRest(x));
         return ball;
     }
@@ -257,11 +275,16 @@ public sealed class Snowball
         return MathF.Min(sum / count - radius, touching + DeepestSink * _lane.PixelSize);
     }
 
-    /// <summary>How much it goes down to the right, over about its own width: a flake more or less doesn't matter.</summary>
+    /// <summary>How much it goes down to the right: the straight line that fits best to the snow around it.</summary>
     private float GetSlope()
     {
-        var reach = MathF.Max(Radius, 6 * _lane.PixelSize);
-        return (GetRest(Position.X + reach) - GetRest(Position.X - reach)) / (2 * reach);
+        var (sum, weight) = (0f, 0f);
+        for (var aside = _lane.Spacing; aside <= SlopeReach * _lane.PixelSize; aside += _lane.Spacing)
+        {
+            sum += aside * (_lane.Snow.GetCover(Position.X + aside) - _lane.Snow.GetCover(Position.X - aside));
+            weight += 2 * aside * aside;
+        }
+        return sum / weight;
     }
 
     /// <summary>Snow that shifts takes it along.</summary>
@@ -279,13 +302,19 @@ public sealed class Snowball
     private void Move(float dt)
     {
         var slope = GetSlope();
-        // The snow that it leaves behind while it sinks away doesn't make it roll.
-        if (Speed != 0 || MathF.Abs(slope) > Steep && !IsSinking)
+        // The snow that it leaves behind while it sinks away doesn't make it roll. And it stays with the cat that is still making it.
+        if (Speed != 0 || MathF.Abs(slope) > Start && !IsSinking && Count >= Smallest)
         {
             var gravity = _lane.Flying.Gravity / _lane.PixelSize * Pull * dt;
-            Speed += slope * gravity;
-            Speed = Math.Clamp(MathF.Sign(Speed) * MathF.Max(0, MathF.Abs(Speed) - Gentle * gravity), -Fastest, Fastest);
+            var speed = Speed + slope * gravity;
+            speed = MathF.Sign(speed) * MathF.Max(0, MathF.Abs(speed) - Level * gravity) * MathF.Exp(-Drag * dt);
+            Speed = Math.Clamp(speed, -Fastest, Fastest);
         }
+        var (left, right) = GetEdges();
+        if (Position.X < left)
+            Speed = MathF.Min(Speed, -Leaving);
+        else if (Position.X > right)
+            Speed = MathF.Max(Speed, Leaving);
         var step = Speed * _lane.PixelSize * dt;
         if (_push is var (x, side))
         {
@@ -297,15 +326,18 @@ public sealed class Snowball
         }
         if (step != 0 && !Roll(step))
             Speed = 0;
+        HasLeft = Position.X + Radius < left || Position.X - Radius > right;
+        IsGone |= HasLeft;
     }
 
-    private float KeepInside(float x) => Math.Clamp(x, _lane.Left + 2 * _lane.Spacing + Radius, _lane.Right - 2 * _lane.Spacing - Radius);
+    /// <summary>Of the picture.</summary>
+    private (float Left, float Right) GetEdges() => (_lane.Left + 2 * _lane.Spacing, _lane.Right - 2 * _lane.Spacing);
 
     /// <summary>Rolls over the snow and takes up the top flake wherever it comes. It pushes another ball along.</summary>
     /// <returns>Whether it could move.</returns>
     private bool Roll(float distance)
     {
-        var x = KeepInside(Position.X + distance);
+        var x = Position.X + distance;
         foreach (var other in _lane.Balls.All)
         {
             var room = 0.95f * (Radius + other.Radius);

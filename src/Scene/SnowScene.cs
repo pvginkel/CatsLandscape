@@ -14,8 +14,9 @@ public enum Snowfall
 [StructLayout(LayoutKind.Sequential)]
 public readonly record struct Dot(float X, float Y, float Radius, float Opacity)
 {
-    /// <summary>A disc in the colour of the background, that hides what was drawn before it.</summary>
-    public static Dot Hide(Vector2 position, float radius) => new(position.X, position.Y, radius, -1);
+    /// <summary>One that doesn't let anything through that was drawn before it.</summary>
+    /// <param name="brightness">From 0, the colour of the background, to 1 for white.</param>
+    public static Dot Solid(Vector2 position, float radius, float brightness) => new(position.X, position.Y, radius, -1 - brightness);
 }
 
 /// <summary>
@@ -155,6 +156,8 @@ public sealed class SnowScene
             Lanes[i].Flying.Update(dt, _tryCatch[i]);
             Lanes[i].Snow.Update(dt);
             Lanes[i].Balls.Update(dt);
+            if (Lanes[i].Balls.HasLostOne)
+                Group.MissBall();
             foreach (var hat in Lanes[i].Hats)
                 hat.Update(dt);
             Lanes[i].Hats.RemoveAll(p => p.IsGone);
@@ -300,8 +303,8 @@ public sealed class SnowScene
         var velocity = mouse is { } to && _mouse is { } from && dt > 0 ? (to - from) / dt : Vector2.Zero;
         if (velocity != Vector2.Zero)
         {
-            var gust = velocity * 0.19f;
-            var limit = 820 * _scale;
+            var gust = velocity * 0.095f;
+            var limit = 410 * _scale;
             if (gust.Length() > limit)
                 gust *= limit / gust.Length();
             _wind.Push(_mouse!.Value, mouse!.Value, gust, 52 * _scale);

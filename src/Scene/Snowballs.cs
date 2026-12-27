@@ -2,7 +2,7 @@ using System.Numerics;
 
 namespace SnowLandscape.Scene;
 
-/// <summary>The snowballs on one hill, also those of a snowman. They never leave it.</summary>
+/// <summary>The snowballs on one hill, also those of a snowman. They can only leave it by rolling out of the picture.</summary>
 public sealed class Snowballs(Lane lane, Random random)
 {
     /// <summary>On one hill, and on all of them together. The balls of a snowman don't count.</summary>
@@ -24,6 +24,20 @@ public sealed class Snowballs(Lane lane, Random random)
     public Snowman? Snowman { get; private set; }
     /// <summary>How many balls don't belong to a snowman. One that is on its way up still counts.</summary>
     public int LooseCount => _balls.Count - (Snowman?.Balls.Count ?? 0);
+
+    /// <summary>Whether one rolled out of the picture in this step.</summary>
+    public bool HasLostOne
+    {
+        get
+        {
+            foreach (var ball in _balls)
+            {
+                if (ball.HasLeft)
+                    return true;
+            }
+            return false;
+        }
+    }
 
     /// <summary>A new one without any flakes yet.</summary>
     public Snowball Make(float x)

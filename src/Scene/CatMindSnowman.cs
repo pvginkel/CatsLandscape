@@ -301,10 +301,7 @@ public sealed partial class CatMind
         var least = _now + 0.2f;
         for (var until = _now + 7; _now < until && !ball.IsGone && (_now < least || !snowman.CanLift(ball));)
         {
-            var isBehind = (GetBehind(ball, side) - _cat.Position.X) * side > 3 * _cat.Pixel;
-            _cat.Lean = isBehind ? 0 : 0.12f;
-            _cat.Go(isBehind ? Stroll : Creep);
-            ball.Push(_cat.Position.X + side * GetPushDistance(ball), side);
+            Follow(ball, side, Creep, Stroll);
             yield return null;
         }
         _cat.Lean = 0;

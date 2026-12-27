@@ -39,6 +39,9 @@ public sealed class CatGroup
 
     public void StartBall() => _nextBall = _now + Between(4, 7.5f) * 60;
 
+    /// <summary>One rolled out of the picture. They don't wait as long as usual with the next one.</summary>
+    public void MissBall() => _nextBall = MathF.Min(_nextBall, _now + Between(1, 2.5f) * 60);
+
     /// <summary>How many cats may join the first one at the mouse. Not always the same, also when it hangs still for long.</summary>
     public int Followers { get; private set; } = 1;
 

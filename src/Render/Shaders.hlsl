@@ -51,9 +51,9 @@ DotVertex DotVS(float4 instance : INSTANCE, uint vertex : SV_VertexID)
 float4 DotPS(DotVertex input) : SV_Target
 {
     float edge = saturate(input.RadiusOpacity.x + 0.5 - length(input.Offset));
-    // Below 0 it is a disc in the background colour, which hides what is behind it.
+    // Below 0 it is a solid one: from the background colour at -1 to white at -2.
     if (input.RadiusOpacity.y < 0)
-        return float4(Background.rgb * edge, edge);
+        return float4(lerp(Background.rgb, 1, -1 - input.RadiusOpacity.y) * edge, edge);
     return (edge * input.RadiusOpacity.y).xxxx;
 }
 
