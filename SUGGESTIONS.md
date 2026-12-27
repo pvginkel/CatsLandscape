@@ -45,7 +45,7 @@ To check a change to the look without waiting for snow to pile up, let it draw a
 - A fast mouse gives a breeze. A slow one in the snow is like a flake dragged through it: the snow closes behind it, and only going back and forth on purpose changes a pile.
 - A resting mouse attracts the cats after a few seconds. If it hangs too high, they pile up snow to reach it, however long that takes.
 - There is more than one cat. They are quiet most of the time.
-- A cat stands on top of the top layer of snow, and is drawn in front of its own hill. Snow that falls on a lying cat stays on it, and not under it. It also lands on a cat that stands or walks, and falls off again bit by bit as it walks. Under the paws of a walking cat the upper flakes give way a little, only to the eye.
+- A cat stands on top of the top layer of snow, and is drawn in front of its own hill. Snow that falls on a lying cat stays on it, and not under it. It also lands on a cat that stands or walks, and falls off again bit by bit as it walks. Sometimes the flake under a paw that comes down moves to the next cell, down or sideways and never up, so a small mountain gets a bit flatter with every cat that walks over it. A rolling ball does the same. The chances are `PawChance` in `Cat.cs`, and `LeastPushChance` and `MostPushChance` in `Snowball.cs`.
 - A cat never changes hill in sight. It walks out of the picture and comes in again on another hill.
 - No interaction with other windows.
 - It runs on the monitor with the taskbar. A right-click menu on the tray icon has a checkbox per monitor, and by default only the taskbar monitor is ticked.

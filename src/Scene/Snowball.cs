@@ -57,6 +57,12 @@ public sealed class Snowball
     // this many seconds after a shift the snow under it does push it up. Then, or when it rolls, it gets out again in about GetOutSeconds.
     private const float LiftSeconds = 2;
     private const float GetOutSeconds = 0.3f;
+    // How often it pushes a flake aside for every column that it rolls on, for a ball without any flakes and for the largest one,
+    // and how fast, in cat pixels per second. Its lower part is this part of its radius to both sides.
+    private const float LeastPushChance = 0.25f;
+    private const float MostPushChance = 0.5f;
+    private const float PushSpeed = 25;
+    private const float LowerPart = 0.6f;
     // Seconds between two flakes of a ball that nobody wants any more.
     private const float SinkSeconds = 0.15f;
     // Snow on it is in columns of two cat pixels, like the snow on a cat and on the ground. They are counted from its middle, and
@@ -105,6 +111,7 @@ public sealed class Snowball
     // How much deeper it lies than it would on top of the snow that rolled under it. On the screen.
     private float _sunk;
     private int _column = -1;
+    private float _pushedAt;
     private int _shiftsSeen;
     private float _untilSinks;
     // For how many seconds it has been there, since it was made or was a part of a snowman.
@@ -120,6 +127,7 @@ public sealed class Snowball
         _shiftsSeen = lane.Snow.ShiftCount;
         KeepSeconds = (10 + 10 * random.NextSingle()) * 60;
         Position = new Vector2(x, GetRest(x));
+        _pushedAt = x;
     }
 
     /// <summary>The middle, on the screen.</summary>
@@ -351,7 +359,7 @@ public sealed class Snowball
         {
             var cover = _lane.Snow.GetCover(x + aside);
             touching = MathF.Min(touching, cover - MathF.Sqrt(radius * radius - aside * aside));
-            if (MathF.Abs(aside) <= 0.6f * radius)
+            if (MathF.Abs(aside) <= LowerPart * radius)
                 (sum, count) = (sum + cover, count + 1);
         }
         return MathF.Min(sum / count - radius, touching + DeepestSink * _lane.PixelSize);
@@ -448,7 +456,23 @@ public sealed class Snowball
         if (column != _column && Count < MostFlakes && _lane.Balls.TryTake(column, out var from, out var size))
             Add(from, size);
         _column = column;
+        // Two balls that push each other to and fro don't get this far.
+        if (MathF.Abs(x - _pushedAt) >= _lane.Spacing)
+        {
+            PushSnowAside(MathF.Sign(_pushedAt - x));
+            _pushedAt = x;
+        }
         return true;
+    }
+
+    /// <summary>Now and then a flake that sticks out moves aside under it. Only under the back half, so that it never ends up in front of the ball.</summary>
+    private void PushSnowAside(int back)
+    {
+        // Not while it falls.
+        if (_fallSpeed > 0 || _random.NextSingle() >= float.Lerp(LeastPushChance, MostPushChance, Count / (float)Largest))
+            return;
+        var column = _lane.Snow.GetColumn(Position.X + back * LowerPart * Radius * _random.NextSingle());
+        _lane.Snow.PushAside(column, PushSpeed * _lane.PixelSize);
     }
 
     private void Turn(float turn)

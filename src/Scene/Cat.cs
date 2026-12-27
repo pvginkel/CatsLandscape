@@ -24,6 +24,9 @@ public sealed class Cat
     private const float SlipSpeed = 25;
     // Cats are drawn this many pixels of the screen higher than they stand, so that their paws stay clear of the flakes.
     private const int Raised = 2;
+    // How often the top flake of a column moves to the next one when a paw comes down on it, and how fast, in cat pixels per second.
+    private const float PawChance = 0.25f;
+    private const float PushSpeed = 25;
 
     /// <summary>A flake that found no room on its back and slides off.</summary>
     private struct Slipping
@@ -212,7 +215,7 @@ public sealed class Cat
             Walk(dt);
         }
         Tilt(dt);
-        PressSnow();
+        StepOnSnow();
         LoseSnow(dt);
         MoveSlipping(dt);
         Mind.CarryHat();
@@ -276,8 +279,8 @@ public sealed class Cat
             Kick(-Facing * HalfBody, new Vector2(-Facing * 15, -45), 1);
     }
 
-    /// <summary>The snow gives way a little where a paw comes down. Nobody notices, except who looks at the paws.</summary>
-    private void PressSnow()
+    /// <summary>Now and then a flake that sticks out moves aside where a paw comes down. A small mountain gets a bit flatter that way.</summary>
+    private void StepOnSnow()
     {
         var isStepping = Move is CatMove.Walk or CatMove.Run && Speed != 0 && !IsInAir && _untilTurned <= 0;
         var (before, frame) = (_stepped, isStepping ? Frame : -1);
@@ -286,7 +289,7 @@ public sealed class Cat
         if (frame < 0 || before < 0 || frame == before || IsAway)
             return;
         var landings = CatArt.GetLandings(_look, Move, frame);
-        var pressed = -1;
+        var last = -1;
         for (var i = 0; landings != 0 && i < CatArt.Width; i++)
         {
             if ((landings >> i & 1) == 0)
@@ -295,11 +298,11 @@ public sealed class Cat
             var (x, foot) = (Position.X + offset * Pixel, Position.Y + MathF.Round(_shownSlope * offset) * Pixel);
             var column = Lane.Snow.GetColumn(x);
             // Not where the paw is above a hole or in front of a pile.
-            if (column == pressed || x < Lane.Left || x > Lane.Right || MathF.Abs(Lane.Snow.GetCover(x) - foot) > 3 * Pixel)
+            if (column == last || x < Lane.Left || x > Lane.Right || MathF.Abs(Lane.Snow.GetCover(x) - foot) > 3 * Pixel)
                 continue;
-            pressed = column;
-            // It pushes itself off, so the snow goes the other way.
-            Lane.Snow.Press(column, Speed > 0 ? -Facing : Facing);
+            last = column;
+            if (_random.NextSingle() < PawChance)
+                Lane.Snow.PushAside(column, PushSpeed * Pixel);
         }
     }
 
