@@ -27,7 +27,7 @@ To check a change to the look without waiting for snow to pile up, let it draw a
 - **Installing:** download `pvginkel.CatsLandscape-win-Setup.exe` from the [latest release](https://github.com/pvginkel/CatsLandscape/releases/latest) and start it. It needs no admin rights and brings its own .NET. The program isn't signed, so SmartScreen warns about the download: choose "More info" and then "Run anyway".
 - **Windows version:** it needs Windows 11 24H2 (build 26100) or later. Setup doesn't stop you on an older one, but the snow won't work there.
 - **After installing:** it starts by itself and is in the Start menu. "Start with Windows" is on, and stays off once you turn it off in the tray menu. Only running Setup again turns it back on.
-- **Updates:** they come by themselves. The program looks for a new release a minute after it starts and then once a day. It downloads the update, closes, and starts again as the new version, which shows the normal wallpaper for a few seconds. During a pause or while the PC is locked, it waits.
+- **Updates:** they come by themselves. The program looks for a new release a minute or two after it starts and then once a day. It downloads the update, closes, and starts again as the new version, which shows the normal wallpaper for a few seconds. During a pause or while the PC is locked, it waits.
 - **Settings and snow:** an installed copy keeps them in `%LOCALAPPDATA%\CatsLandscape`, where updates don't touch them. They also stay after uninstalling: delete that folder to get rid of them. A copy that isn't installed, like the one in `app`, keeps them next to itself and doesn't update.
 
 ### Making a release
@@ -296,4 +296,5 @@ Known and left as it is, because it is rare or hardly visible:
 - **Checked in a simulation:** steep piles roll out until no step is higher than one flake; no two flakes share a spot, and none keep hanging in the air; in nine minutes of snow on all hills no flake ever ended up higher; every hill stays between 5 and 10 layers on average, with light, normal and heavy snowfall; the mouse loses no flakes and leaves no holes; a fast sweep moves no lying snow; a damaged or missing snow file gives bare hills.
 - **Checked in a simulation, cats:** with six cats, snowballs and a snowman no flake is lost or made; two cats finish a snowman in 10 to 14 minutes, also when the mouse interrupts them; balls and snowman are still there after saving and loading; snow files of older versions still load.
 - **Checked in the test round, all in a simulation:** 18 hours of snow with six cats, balls and snowmen without a lost flake; 46 hours of cats; 14 hours with a mouse; 324 snowmen, also on smaller screens; restarts in nearly every phase of the building; clocks that go on after days.
-- **Not checked:** the points on the real desktop above.
+- **Checked on this PC, installer:** installing 0.9.0 from GitHub, its own update to 1.0.0 with the snow kept and "Start with Windows" still off, and uninstalling. The installed copy draws the same picture as a local build.
+- **Not checked:** the points on the real desktop above; the installer on another PC, with the SmartScreen warning.
