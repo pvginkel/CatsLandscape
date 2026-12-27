@@ -2,7 +2,7 @@
 
 An animated Windows desktop background: dark, snowing, with cats playing in the snow. The mouse stirs up the air, and the cats react to it.
 
-Status on 27 December 2026: everything in the build order is built, up to and including the snowman. Still to do: the test round, and then the fine tuning from the "Maybe" list.
+Status on 27 December 2026: everything in the build order is built, up to and including the snowman. The fine tuning that the user asked for is done too. Still to do: the test round.
 
 ## Running it
 
@@ -248,7 +248,7 @@ Each step ends with something you can look at.
 3. **One cat** (built): walks, sits, rolls, shakes off snow, reacts to the mouse.
 4. **More cats** (built): six cats with their own character, that chase and surprise each other.
 5. **Snowballs and the snowman** (built).
-6. **Test round:** one thorough round of tests over everything, instead of long tests after every step. Then the fine tuning from the "Maybe" list.
+6. **Test round:** one thorough round of tests over everything, instead of long tests after every step.
 
 ## For the test round
 
