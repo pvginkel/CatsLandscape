@@ -45,7 +45,7 @@ To check a change to the look without waiting for snow to pile up, let it draw a
 - A fast mouse gives a breeze. A slow one in the snow is like a flake dragged through it: the snow closes behind it, and only going back and forth on purpose changes a pile.
 - A resting mouse attracts the cats after a few seconds. If it hangs too high, they pile up snow to reach it, however long that takes.
 - There is more than one cat. They are quiet most of the time.
-- A cat stands on top of the top layer of snow, and is drawn in front of its own hill. Snow that falls on a lying cat stays on it, and not under it.
+- A cat stands on top of the top layer of snow, and is drawn in front of its own hill. Snow that falls on a lying cat stays on it, and not under it. It also lands on a cat that stands or walks, and falls off again bit by bit as it walks. Under the paws of a walking cat the upper flakes give way a little, only to the eye.
 - A cat never changes hill in sight. It walks out of the picture and comes in again on another hill.
 - No interaction with other windows.
 - It runs on the monitor with the taskbar. A right-click menu on the tray icon has a checkbox per monitor, and by default only the taskbar monitor is ticked.
@@ -249,13 +249,6 @@ Each step ends with something you can look at.
 4. **More cats** (built): six cats with their own character, that chase and surprise each other.
 5. **Snowballs and the snowman** (built).
 6. **Test round:** one thorough round of tests over everything, instead of long tests after every step. Then the fine tuning from the "Maybe" list.
-
-## Maybe, at the end
-
-Ideas for the fine tuning once everything else is done.
-
-- **Snow shifts a little under a walking cat:** as a cat walks over the snow, the flakes under its paws move slightly.
-- **Snow also lands on a walking cat:** a flake that comes down where a cat is standing still, sitting or lying lands on it, but it falls right through one that walks. It should land on that one too.
 
 ## For the test round
 

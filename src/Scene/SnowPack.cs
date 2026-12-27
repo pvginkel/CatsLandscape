@@ -39,6 +39,14 @@ public sealed class SnowPack
     private const int FirmReach = 6;
     // How fast a shift comes to rest, per second.
     private const float SlideRate = 4;
+    // How far the top flake under a paw goes aside and down, in columns. Half a column is one pixel of a cat.
+    // Of every next layer that is a part of the layer above it.
+    private const float PressedAside = 0.45f;
+    private const float PressedDown = 0.1f;
+    private const float PressedDeeper = 0.55f;
+    private const int PressedLayers = 2;
+    private const float PressSeconds = 0.07f;
+    private const float ReturnSeconds = 1.1f;
 
     private struct Flake
     {
@@ -62,6 +70,15 @@ public sealed class SnowPack
         public float Duration;
     }
 
+    /// <summary>A flake that a paw has pushed a bit aside, and that slowly comes back.</summary>
+    private struct Pressed
+    {
+        public int Id;
+        public Vector2 From;
+        public Vector2 To;
+        public float Time;
+    }
+
     private readonly float _bottom;
     private readonly float _left;
     private readonly float _spacing;
@@ -78,6 +95,10 @@ public sealed class SnowPack
     private readonly List<int> _awake = [];
 
     private readonly List<Vanishing> _vanishing = [];
+
+    // How far every flake is drawn from its real position. Only for the eye: nothing in the grid depends on it.
+    private Vector2[] _aside = new Vector2[4096];
+    private readonly List<Pressed> _pressed = new(256);
 
     // Not every place holds equally well, and a place that has just shifted holds for a while.
     private readonly float[] _strength;
@@ -166,6 +187,7 @@ public sealed class SnowPack
         }
         ShiftPiles(dt);
         MoveVanishing(dt);
+        MovePressed(dt);
         UpdateCover(dt);
     }
 
@@ -267,6 +289,34 @@ public sealed class SnowPack
         {
             if (IsFirm(column))
                 _firmness[column] = MathF.Min(_firmness[column] + FirmPerStep, Firmest);
+        }
+    }
+
+    /// <summary>
+    /// A paw comes down on a column: the upper flakes are seen to give way a little and to come
+    /// back. They keep their places. Flakes that are on their way to another place don't join in.
+    /// </summary>
+    /// <param name="side">-1 or 1 for the side that they go to.</param>
+    public void Press(int column, int side)
+    {
+        for (var layer = 0; layer < PressedLayers; layer++)
+        {
+            var row = _top[column] - 1 - layer;
+            if (row < _floor[column])
+                return;
+            var id = _cells[Cell(column, row)] - 1;
+            if (id < 0 || !IsInPlace(_flakes[id]))
+                continue;
+            // Large flakes are heavier, so that not all of them move the same.
+            var part = MathF.Pow(PressedDeeper, layer) * (1 - 0.12f * _flakes[id].Size) * _spacing;
+            var pressed = new Pressed { Id = id, From = _aside[id], To = new Vector2(side * PressedAside, PressedDown) * part };
+            var index = 0;
+            while (index < _pressed.Count && _pressed[index].Id != id)
+                index++;
+            if (index < _pressed.Count)
+                _pressed[index] = pressed;
+            else
+                _pressed.Add(pressed);
         }
     }
 
@@ -403,7 +453,7 @@ public sealed class SnowPack
         {
             ref readonly var flake = ref _flakes[i];
             if (flake.Column >= 0)
-                target[count++] = toDot(flake.Position, flake.Size);
+                target[count++] = toDot(flake.Position + _aside[i], flake.Size);
         }
         foreach (var flake in _vanishing)
         {
@@ -422,6 +472,8 @@ public sealed class SnowPack
     private Vector2 Centre(int cell) => new(CentreX(cell % Columns), CentreY(cell / Columns));
     private float NextStrength() => 0.8f + 0.4f * _random.NextSingle();
 
+    private bool IsInPlace(in Flake flake) => Vector2.DistanceSquared(Centre(Cell(flake.Column, flake.Row)), flake.Position) < 0.01f;
+
     private bool IsFirm(int column) => _firmness[column] > 0.5f;
 
     private bool IsTouched(int cell) => _touchRadius > 0 && Vector2.DistanceSquared(Centre(cell), _touch) < _touchRadius * _touchRadius;
@@ -435,7 +487,10 @@ public sealed class SnowPack
         if (!_free.TryPop(out var id))
         {
             if (_flakesUsed == _flakes.Length)
+            {
                 Array.Resize(ref _flakes, _flakes.Length * 2);
+                Array.Resize(ref _aside, _flakes.Length);
+            }
             id = _flakesUsed++;
         }
         _flakes[id] = new Flake { Position = position, Speed = speed, Size = size };
@@ -739,7 +794,7 @@ public sealed class SnowPack
     {
         ref var flake = ref _flakes[id];
         var duration = 0.5f + 0.6f * _random.NextSingle();
-        _vanishing.Add(new Vanishing { Position = flake.Position, Target = target, Size = flake.Size, Left = duration, Duration = duration });
+        _vanishing.Add(new Vanishing { Position = flake.Position + _aside[id], Target = target, Size = flake.Size, Left = duration, Duration = duration });
         flake.Column = -1;
         Wake(id);
     }
@@ -757,6 +812,29 @@ public sealed class SnowPack
                 continue;
             _vanishing[i] = _vanishing[^1];
             _vanishing.RemoveAt(_vanishing.Count - 1);
+        }
+    }
+
+    /// <summary>Lets the flakes that a paw has pushed aside go there quickly, and come back calmly.</summary>
+    private void MovePressed(float dt)
+    {
+        for (var i = _pressed.Count - 1; i >= 0; i--)
+        {
+            var pressed = _pressed[i];
+            ref readonly var flake = ref _flakes[pressed.Id];
+            var isGone = flake.Column < 0;
+            // A real move goes first: then it comes back a lot sooner.
+            pressed.Time += isGone || pressed.Time < PressSeconds || IsInPlace(flake) ? dt : 4 * dt;
+            _pressed[i] = pressed;
+            var back = (pressed.Time - PressSeconds) / ReturnSeconds;
+            if (!isGone && back < 1)
+            {
+                _aside[pressed.Id] = back < 0 ? Vector2.Lerp(pressed.From, pressed.To, pressed.Time / PressSeconds) : pressed.To * (1 - back * back * (3 - 2 * back));
+                continue;
+            }
+            _aside[pressed.Id] = default;
+            _pressed[i] = _pressed[^1];
+            _pressed.RemoveAt(_pressed.Count - 1);
         }
     }
 

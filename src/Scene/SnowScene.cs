@@ -165,7 +165,7 @@ public sealed class SnowScene
     private Func<Vector2, int, int, bool> MakeTryCatch(int lane) => (position, size, side) => IsCaught(lane, position, size, side, true);
     private Func<Vector2, int, Dot> MakeToDot(int lane) => (position, size) => ToDot(lane, position, size);
 
-    /// <param name="onlyResting">Whether cats that just stand there let it pass.</param>
+    /// <param name="onlyResting">Whether cats that stand or walk let it pass.</param>
     private bool IsCaught(int lane, Vector2 position, int size, int side = 0, bool onlyResting = false)
     {
         // This is asked for every flake.

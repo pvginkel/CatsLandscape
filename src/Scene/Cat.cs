@@ -49,6 +49,7 @@ public sealed class Cat
     private float _untilTurned;
     private float _wantedSlope;
     private float _shownSlope;
+    private int _stepped = -1;
 
     /// <param name="look">Which of the cats in the sheet it is.</param>
     /// <param name="lane">The hill where it comes walking in.</param>
@@ -211,6 +212,7 @@ public sealed class Cat
             Walk(dt);
         }
         Tilt(dt);
+        PressSnow();
         LoseSnow(dt);
         MoveSlipping(dt);
         Mind.CarryHat();
@@ -274,6 +276,33 @@ public sealed class Cat
             Kick(-Facing * HalfBody, new Vector2(-Facing * 15, -45), 1);
     }
 
+    /// <summary>The snow gives way a little where a paw comes down. Nobody notices, except who looks at the paws.</summary>
+    private void PressSnow()
+    {
+        var isStepping = Move is CatMove.Walk or CatMove.Run && Speed != 0 && !IsInAir && _untilTurned <= 0;
+        var (before, frame) = (_stepped, isStepping ? Frame : -1);
+        _stepped = frame;
+        // The paws of a cat that only now begins to walk were already on the snow.
+        if (frame < 0 || before < 0 || frame == before || IsAway)
+            return;
+        var landings = CatArt.GetLandings(_look, Move, frame);
+        var pressed = -1;
+        for (var i = 0; landings != 0 && i < CatArt.Width; i++)
+        {
+            if ((landings >> i & 1) == 0)
+                continue;
+            var offset = Facing * (i + 0.5f - CatArt.Width / 2);
+            var (x, foot) = (Position.X + offset * Pixel, Position.Y + MathF.Round(_shownSlope * offset) * Pixel);
+            var column = Lane.Snow.GetColumn(x);
+            // Not where the paw is above a hole or in front of a pile.
+            if (column == pressed || x < Lane.Left || x > Lane.Right || MathF.Abs(Lane.Snow.GetCover(x) - foot) > 3 * Pixel)
+                continue;
+            pressed = column;
+            // It pushes itself off, so the snow goes the other way.
+            Lane.Snow.Press(column, Speed > 0 ? -Facing : Facing);
+        }
+    }
+
     /// <summary>Throws up a few flakes from the snow next to a paw.</summary>
     /// <param name="offset">From the middle of the cat, in cat pixels.</param>
     /// <param name="velocity">In cat pixels per second.</param>
@@ -328,13 +357,17 @@ public sealed class Cat
     }
 
     /// <summary>
-    /// A flake lands on the back of a cat that keeps still. Without room for more, it slides off.
+    /// A flake lands on the back of a cat that keeps still or walks. Without room for more, it slides off.
     /// While the cat sits or lies, that goes for every flake that comes down where it is.
     /// </summary>
     /// <param name="side">-1 or 1 for a flake that already goes to that side, or 0.</param>
     public bool TryCatch(Vector2 position, int size, int side = 0)
     {
-        if (IsInAir || Speed != 0 || !IsResting && Move != CatMove.Idle || MathF.Abs(position.X - Position.X) > (CatArt.Width / 2 + 2) * Pixel)
+        if (IsInAir || MathF.Abs(position.X - Position.X) > (CatArt.Width / 2 + 2) * Pixel)
+            return false;
+        if (Speed != 0)
+            return TryCatchWalking(position, size);
+        if (!IsResting && Move != CatMove.Idle)
             return false;
         var column = GetBackColumn(position.X);
         var isCovered = IsResting && Covers(position.X);
@@ -356,17 +389,32 @@ public sealed class Cat
         return true;
     }
 
+    /// <summary>A cat that walks lets a flake that finds no room fall past it. When it races or turns around, it lets all of them pass.</summary>
+    private bool TryCatchWalking(Vector2 position, int size)
+    {
+        if (Move != CatMove.Walk || Speed > 60 || _untilTurned > 0)
+            return false;
+        var column = GetBackColumn(position.X);
+        if (!HasBack(column))
+            return false;
+        // What it walks into from the side is already lower, and would have to jump up.
+        var depth = position.Y - GetTop(column);
+        return depth >= 0 && depth <= 1.5f * Pixel && TryPutOnBack(column, size, 2, 2.5f * Pixel);
+    }
+
     /// <summary>Puts a flake on its back, or next to that place where the snow is lower. It gets thinner towards both ends.</summary>
-    private bool TryPutOnBack(int column, int size, int mostLayers)
+    /// <param name="mostStep">How much higher or lower than on this column it may end up next to it.</param>
+    private bool TryPutOnBack(int column, int size, int mostLayers, float mostStep = float.MaxValue)
     {
         var (best, least) = (-1, int.MaxValue);
+        var top = GetTop(column);
         foreach (var place in (ReadOnlySpan<int>)[column, column - 1, column + 1])
         {
             var fromEdge = 0;
-            while (fromEdge < mostLayers && HasBack(place - fromEdge) && HasBack(place + fromEdge))
+            while (fromEdge < mostLayers && CanHoldSnow(place - fromEdge) && CanHoldSnow(place + fromEdge))
                 fromEdge++;
             var layers = CountOnBack(place);
-            if (layers < fromEdge && layers < least)
+            if (layers < fromEdge && layers < least && MathF.Abs(GetTop(place) - top) <= mostStep)
                 (best, least) = (place, layers);
         }
         if (best < 0)
@@ -437,6 +485,9 @@ public sealed class Cat
     private int GetBack(int column) => Math.Max(CatArt.GetHeight(_look, Move, Frame, 2 * column), CatArt.GetHeight(_look, Move, Frame, 2 * column + 1));
 
     private bool HasBack(int column) => GetBack(column) >= 3;
+
+    /// <summary>The tail and the legs of a cat that walks go up and down too much.</summary>
+    private bool CanHoldSnow(int column) => HasBack(column) && (Move != CatMove.Walk || CatArt.IsLevel(_look, Move, column));
 
     private int CountOnBack(int column)
     {
