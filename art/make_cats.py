@@ -77,6 +77,8 @@ class Cat:
         self.wash = self.load('Licking 1')
         self.flat = self.load('Sleeping2')[0]
         self.tail = self.idle[0].getpixel((18, 29))
+        # The left one, in the sitting frame.
+        self.eye = {4: (27, 20), 5: (27, 19)}.get(number, (26, 19))
 
     def load(self, name):
         path = PACK / f'Cat-{self.number}' / f'Cat-{self.number}-{name}.png'
@@ -89,17 +91,26 @@ class Cat:
 
     def make_sit(self):
         """Poses: ahead, blinking, looking left, right and up, and with the tip of the tail up."""
-        face = (25, 18, 30, 22)
-        fur = self.sit.getpixel((27, 18))
+        x, y = self.eye
+        fur = self.sit.getpixel((x + 1, y - 1))
 
         def look(dx, dy):
             under = self.sit.copy()
-            under.paste(fur, (26, 19, 29, 21))
-            return over(under, part(moved(part(self.sit, 26, 19, 29, 22), dx, dy), *face))
+            under.paste(fur, (x, y, x + 3, y + 2))
+            return over(under, part(moved(part(self.sit, x, y, x + 3, y + 3), dx, dy), x - 1, y - 1, x + 4, y + 3))
 
-        blink = dotted(self.sit, fur, (26, 19), (28, 19))
+        blink = dotted(self.sit, fur, (x, y), (x + 2, y))
         tail = dotted(without(self.sit, 18, 31, 20, 32), self.sit.getpixel((19, 31)), (19, 30), (18, 29))
         return [self.sit, blink, look(-1, 0), look(1, 0), look(0, -1), tail]
+
+    def make_turn(self):
+        """Seen from the front, halfway a turn to the other side."""
+        head = part(self.sit, 24, 14, 32, 23)
+        body = without(part(self.sit, 25, 23, 30, 32), 27, 30, 28, 32)
+        side = self.idle[0].getpixel((22, 24))
+        flanks = blank()
+        flanks.paste(side, (24, 23, 31, 28))
+        return [moved(over(flanks, body, moved(head, 0, 2)), -3, 0)]
 
     def make_loaf(self):
         loaf = self.lying[7]
@@ -170,12 +181,19 @@ class Cat:
             return over(rest, moved(paws, -back, 0))
         return [scrape(5, 0), scrape(3, 1), scrape(5, 5), scrape(3, 3)]
 
+    def make_burrow(self):
+        """Only the back half: the head is in the snow. The tail goes up and down."""
+        rear = part(self.stretch[5], 0, 0, 27, 50)
+        tip = part(rear, 0, 0, 13, 50)
+        return [rear, over(without(rear, 0, 0, 13, 50), moved(tip, 0, 1))]
+
     def make_alert(self):
         """Poses on four legs: looking at the snow below, looking up, and with the ears flat."""
         head = part(self.idle[0], 29, 14, 36, 24)
-        body = without(self.idle[0], 29, 14, 36, 22)
+        # The ear of cat 5 starts one column earlier.
+        body = without(without(self.idle[0], 29, 14, 36, 22), 28, 14, 29, 19)
         up = part(self.stretch[9], 25, 22, 34, 26)
-        flat = without(self.idle[0], 29, 14, 36, 20)
+        flat = without(without(self.idle[0], 29, 14, 36, 20), 28, 14, 29, 19)
         return [over(body, moved(head, 1, 3)), over(body, moved(up, 2, -3)), flat]
 
     def moves(self):
@@ -199,6 +217,8 @@ class Cat:
             ('Shake', self.make_shake()),
             ('Dig', self.make_dig()),
             ('Alert', self.make_alert()),
+            ('Turn', self.make_turn()),
+            ('Burrow', self.make_burrow()),
         ]
 
 

@@ -36,7 +36,8 @@ public sealed unsafe class Renderer : IDisposable
         public float ColumnWidth;
         public float Left;
         public float Top;
-        public Vector3 Padding;
+        public float CatsInFront;
+        public Vector2 Padding;
     }
 
     private readonly List<IDisposable> _resources = [];
@@ -157,14 +158,17 @@ public sealed unsafe class Renderer : IDisposable
         // Far to near: each hill hides the flakes behind it, and its own flakes lie and fall in front.
         for (var lane = 0; lane < SnowScene.LaneCount; lane++)
         {
+            UseLane(scene.Lanes[lane], lane, false);
             DrawCats(firstCat[2 * lane], firstCat[2 * lane + 1]);
-            DrawLane(scene.Lanes[lane], lane);
+            DrawLane();
 
             _context.IASetVertexBuffer(0, _dots, (uint)sizeof(Dot));
             _context.IASetInputLayout(_dotLayout);
             _context.VSSetShader(_dotVertexShader);
             _context.PSSetShader(_dotPixelShader);
             _context.DrawInstanced(4, (uint)(start[lane + 1] - start[lane]), 0, (uint)start[lane]);
+            if (firstCat[2 * lane + 1] < firstCat[2 * lane + 2])
+                UseLane(scene.Lanes[lane], lane, true);
             DrawCats(firstCat[2 * lane + 1], firstCat[2 * lane + 2]);
         }
     }
@@ -195,7 +199,7 @@ public sealed unsafe class Renderer : IDisposable
         _resources.Clear();
     }
 
-    private void DrawLane(Lane lane, int row)
+    private void UseLane(Lane lane, int row, bool areCatsInFront)
     {
         Write(_laneConstants, new LaneConstants
         {
@@ -203,8 +207,13 @@ public sealed unsafe class Renderer : IDisposable
             Columns = lane.Snow.Columns,
             ColumnWidth = lane.Spacing,
             Left = lane.Left,
-            Top = MathF.Floor(lane.Snow.Cover.Min()) - 1
+            Top = MathF.Floor(lane.Snow.Cover.Min()) - 1,
+            CatsInFront = areCatsInFront ? 1 : 0
         });
+    }
+
+    private void DrawLane()
+    {
         _context.IASetInputLayout(null);
         _context.VSSetShader(_laneVertexShader);
         _context.PSSetShader(_lanePixelShader);

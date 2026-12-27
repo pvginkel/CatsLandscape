@@ -17,8 +17,8 @@ public sealed class CatMind
     }
 
     private const float Creep = 11;
-    private const float Stroll = 24;
-    private const float Trot = 42;
+    private const float Stroll = 18;
+    private const float Trot = 32;
     private const float Dash = 90;
 
     // What it can reach from the ground, and with a jump on top of that. In cat pixels.
@@ -36,6 +36,8 @@ public sealed class CatMind
     private float _now;
     private float _frame;
     private float _energy = 0.8f;
+    private float _playFrom = 30;
+    private int _playsLeft;
 
     private float _slowFor;
     private float _playAgain;
@@ -153,9 +155,9 @@ public sealed class CatMind
         var isNew = _shiftLane == _cat.Lane && _shiftsSeen != snow.ShiftCount;
         (_shiftLane, _shiftsSeen) = (_cat.Lane, snow.ShiftCount);
         var column = snow.GetColumn(_cat.Position.X);
-        if (!isNew || column < snow.LastShift.From || column > snow.LastShift.To || _now < _feelAgain || _urgency == Urgency.Alarmed || IsAsleep && Chance(0.6f))
+        if (!isNew || column < snow.LastShift.From || column > snow.LastShift.To || _now < _feelAgain || _urgency == Urgency.Alarmed || IsAsleep && Chance(0.8f))
             return;
-        _feelAgain = _now + Between(25, 60);
+        _feelAgain = _now + Between(40, 120);
         Begin(Chance(0.3f) ? Startle : LookDown, Urgency.Alarmed);
     }
 
@@ -169,26 +171,38 @@ public sealed class CatMind
 
     #region Choosing something to do
 
+    /// <summary>Quiet most of the time, and now and then a few games in a row.</summary>
     private Func<IEnumerator<object?>> Choose()
     {
-        var play = _energy;
-        (Func<IEnumerator<object?>> Routine, float Weight)[] options =
-        [
-            (Wander, 3),
-            (SitAndWatch, 3),
-            (Nap, 2 * (1.2f - _energy)),
-            (StretchOut, 0.5f),
-            (CallOut, 0.3f),
-            (CrossOver, 1.4f),
-            (SitOnTop, 1.2f),
-            (DigHole, 2 * play),
-            (HeapUp, 2 * play),
-            (Plough, 1.5f * play),
-            (RollAbout, 1.2f * play),
-            (DiveIn, 1.6f * play),
-            (SnapAtFlakes, 1.2f * play),
-            (RaceAbout, 0.8f * play)
-        ];
+        if (_cat.Position.X < _cat.GetWalkingRoom().Left)
+            return ComeIn;
+
+        if (_playsLeft == 0 && _now > _playFrom && _energy > 0.35f)
+            _playsLeft = _random.Next(2, 5);
+        else if (_playsLeft > 0 && --_playsLeft == 0)
+            _playFrom = _now + Between(70, 210) * (1.5f - _energy);
+
+        (Func<IEnumerator<object?>> Routine, float Weight)[] options = _playsLeft > 0
+            ?
+            [
+                (DigHole, 2),
+                (HeapUp, 1.6f),
+                (Plough, 1.5f),
+                (RollAbout, 1.3f),
+                (DiveIn, 1.8f),
+                (SnapAtFlakes, 1.2f),
+                (RaceAbout, 0.9f)
+            ]
+            :
+            [
+                (Wander, 3),
+                (SitAndWatch, 3),
+                (Nap, 4 * (1.1f - _energy)),
+                (StretchOut, 0.4f),
+                (CallOut, 0.3f),
+                (CrossOver, 1.6f),
+                (SitOnTop, 1.4f)
+            ];
 
         var left = _random.NextSingle() * options.Where(p => p.Routine != _last).Sum(p => p.Weight);
         foreach (var (routine, weight) in options)
@@ -201,6 +215,9 @@ public sealed class CatMind
         }
         return _last = Wander;
     }
+
+    /// <summary>From outside the picture.</summary>
+    private IEnumerator<object?> ComeIn() => GoTo(_cat.GetWalkingRoom().Left + Between(20, 120) * _cat.Pixel, Stroll);
 
     private IEnumerator<object?> Wander()
     {
@@ -262,7 +279,7 @@ public sealed class CatMind
         if (next is < 0 or >= SnowScene.LaneCount)
             next = 2 * _cat.LaneIndex - next;
         yield return CrossTo(next);
-        yield return GoTo(PickPlace(20, 80), Stroll);
+        yield return GoTo(PickPlace(20, 80, 1), Stroll);
     }
 
     /// <summary>Goes to the highest pile around and sits on it.</summary>
@@ -321,16 +338,18 @@ public sealed class CatMind
     private IEnumerator<object?> Plough()
     {
         yield return StandUp();
-        var target = PickPlace(50, 130);
+        // Where there is most to push.
+        var target = Enumerable.Range(0, 5).Select(_ => PickPlace(35, 75)).MaxBy(p => CountLayers(_cat.Position.X, p));
         yield return TurnTo(target);
         yield return Sniff();
-        var layers = _cat.Lane.Snow.GetLayers(_cat.Lane.Snow.GetColumn(_cat.Position.X)) - _random.Next(2, 5);
+        var layers = (int)CountLayers(_cat.Position.X, target) - _random.Next(2, 5);
         _cat.Lean = 0.2f;
         var until = _now + 12;
         while (_now < until && (target - _cat.Position.X) * _cat.Facing > 0)
         {
-            _cat.Go(15);
-            _cat.PushAhead(layers);
+            _cat.Go(13);
+            if (!_cat.PushAhead(layers))
+                break;
             yield return null;
         }
         _cat.Lean = 0;
@@ -366,8 +385,20 @@ public sealed class CatMind
         for (var i = _random.Next(1, 4); i > 0; i--)
         {
             _cat.Pose(CatMove.Alert, 1);
-            yield return Wait(Between(0.7f, 2));
-            yield return JumpUp(Between(8, 22));
+            yield return Wait(Between(0.4f, 1.2f));
+            // Until one comes down close enough.
+            Vector2? flake = null;
+            for (var until = _now + 5; _now < until && flake == null;)
+            {
+                yield return null;
+                flake = _scene.FindFlake(_cat.LaneIndex, _cat.Position - new Vector2(0, 45 * _cat.Pixel), 14 * _cat.Pixel);
+            }
+            if (flake is not { } prey)
+                break;
+            Face(prey.X);
+            // It will have come down a bit by then.
+            yield return JumpUp(Math.Clamp(GetHeight(prey) - Reach - 8, 6, HighestJump), prey.X);
+            yield return Keep(CatMove.Idle, 8, Between(0.3f, 1));
         }
         yield return Keep(CatMove.Idle, 8, 1);
     }
@@ -377,11 +408,8 @@ public sealed class CatMind
         yield return StandUp();
         for (var i = _random.Next(3, 6); i > 0; i--)
         {
-            yield return GoTo(PickPlace(60, 200), Dash);
-            // Brakes with all paws.
-            _cat.Kick(_cat.Facing * 7, new Vector2(_cat.Facing * 60, -55), _random.Next(4, 8));
-            _cat.Pose(CatMove.Stretch, 3);
-            yield return Wait(0.22f);
+            yield return RunTo(PickPlace(60, 200));
+            yield return Brake();
         }
         yield return Keep(CatMove.Idle, 10, Between(1, 3));
     }
@@ -639,7 +667,7 @@ public sealed class CatMind
         var before = _cat.Facing;
         Face(x);
         if (_cat.Facing != before)
-            yield return Keep(CatMove.Idle, 8, 0.12f);
+            yield return Keep(CatMove.Idle, 8, 0.14f);
     }
 
     /// <summary>Gets up from sitting or lying, and shakes off the snow if there is much of it.</summary>
@@ -712,13 +740,14 @@ public sealed class CatMind
         yield return Wait(Between(0.5f, 1.6f));
     }
 
-    private float PickPlace(float nearest, float farthest)
+    /// <param name="ahead">How likely it is to go on in the same direction.</param>
+    private float PickPlace(float nearest, float farthest, float ahead = 0.6f)
     {
         var (left, right) = _cat.GetWalkingRoom();
         var place = _cat.Position.X;
         for (var i = 0; i < 8; i++)
         {
-            place = _cat.Position.X + Between(nearest, farthest) * _cat.Pixel * (Chance(0.6f) ? _cat.Facing : -_cat.Facing);
+            place = _cat.Position.X + Between(nearest, farthest) * _cat.Pixel * (Chance(ahead - 0.1f * i) ? _cat.Facing : -_cat.Facing);
             if (place > left && place < right && CanBeSeen(_cat.LaneIndex, place))
                 return place;
         }
@@ -728,21 +757,59 @@ public sealed class CatMind
     private bool CanBeSeen(int lane, float x) =>
         _scene.GetNearerCover(lane, x) > _scene.Lanes[lane].Snow.GetCover(x) + 4 * _scene.Lanes[lane].PixelSize;
 
+    /// <summary>The average depth of the snow between two places, in flakes.</summary>
+    private float CountLayers(float from, float to)
+    {
+        var snow = _cat.Lane.Snow;
+        var (first, last) = (snow.GetColumn(MathF.Min(from, to)), snow.GetColumn(MathF.Max(from, to)));
+        return (float)Enumerable.Range(first, last - first + 1).Average(snow.GetLayers);
+    }
+
     private Vector2 AtSnow(float x) => new(x, _cat.Lane.Snow.GetCover(x));
 
     private IEnumerator<object?> GoTo(float place, float speed, Func<bool>? isEnough = null)
     {
         var (left, right) = _cat.GetWalkingRoom();
         place = Math.Clamp(place, left, right);
+        // Less than a step.
+        if (MathF.Abs(place - _cat.Position.X) < 3 * _cat.Pixel)
+            yield break;
         yield return TurnTo(place);
+        yield return KeepGoing(place, speed, isEnough);
+        _cat.Stop();
+        _cat.Do(CatMove.Idle, 8);
+    }
+
+    private IEnumerator<object?> KeepGoing(float place, float speed, Func<bool>? isEnough = null)
+    {
         var until = _now + 3 + 2.5f * MathF.Abs(place - _cat.Position.X) / _cat.Pixel / speed;
         while (_now < until && (place - _cat.Position.X) * _cat.Facing > 0 && isEnough?.Invoke() != true)
         {
             _cat.Go(speed);
             yield return null;
         }
+    }
+
+    /// <summary>As fast as it can, and it doesn't stop at the end.</summary>
+    private IEnumerator<object?> RunTo(float place)
+    {
+        yield return TurnTo(place);
+        yield return KeepGoing(place, Dash);
+    }
+
+    /// <summary>Comes to a stop with all paws in the snow.</summary>
+    private IEnumerator<object?> Brake()
+    {
+        _cat.Pose(CatMove.Stretch, 3);
+        for (var speed = _cat.Speed; speed > 8; speed *= MathF.Exp(-_frame / 0.12f))
+        {
+            _cat.Slide(speed);
+            if (Chance(30 * _frame))
+                _cat.Kick(_cat.Facing * 8, new Vector2(_cat.Facing * (20 + 0.5f * speed), -55), 1);
+            yield return null;
+        }
         _cat.Stop();
-        _cat.Do(CatMove.Idle, 8);
+        yield return Wait(0.08f);
     }
 
     /// <summary>
@@ -762,11 +829,12 @@ public sealed class CatMind
 
         var isNearer = next > _cat.LaneIndex;
         var (far, near) = isNearer ? (_cat.LaneIndex, next) : (next, _cat.LaneIndex);
-        float HiddenAt(int lane, float at) => _scene.Lanes[near].Snow.GetCover(at) + 18 * _scene.Lanes[lane].PixelSize;
+        float HiddenAt(int lane, float at) => _scene.Lanes[near].Snow.GetCover(at) + 24 * _scene.Lanes[lane].PixelSize;
 
         _cat.LeaveHill();
         _cat.IsInFront = isNearer;
-        _cat.Do(CatMove.Walk, 12);
+        var pace = new Vector2(19, 12);
+        _cat.Do(CatMove.Walk, pace.Length() / Cat.GetStride(pace.Length()));
         // Down until it can't be seen any more, and up again on the other hill.
         while (_cat.Position.Y < HiddenAt(_cat.LaneIndex, _cat.Position.X))
         {
@@ -784,14 +852,14 @@ public sealed class CatMind
 
         void Descend(int direction)
         {
-            var step = new Vector2(_cat.Facing * 26, direction * 17) * _cat.Pixel * _frame;
+            var step = new Vector2(_cat.Facing * pace.X, direction * pace.Y) * _cat.Pixel * _frame;
             var at = _cat.Position + step;
             at.X = Math.Clamp(at.X, left, right);
             _cat.MoveTo(_cat.LaneIndex, at, direction * 0.35f * _cat.Facing);
         }
     }
 
-    private IEnumerator<object?> Leap(float x, float rise)
+    private IEnumerator<object?> Leap(float x, float rise, bool isDive = false)
     {
         var (left, right) = _cat.GetWalkingRoom();
         x = Math.Clamp(x, left, right);
@@ -803,8 +871,15 @@ public sealed class CatMind
             _cat.Pose(CatMove.Leap, _now - start < 0.08f ? 0 : _cat.Velocity.Y < 60 * _cat.Pixel ? 1 : 2);
             yield return null;
         }
+        if (isDive)
+            yield break;
         _cat.Kick(5, new Vector2(35, -45), 2);
         _cat.Kick(-5, new Vector2(-35, -45), 2);
+        // Front paws first, and the hind ones follow.
+        _cat.Pose(CatMove.Run, 5);
+        yield return Wait(0.07f);
+        _cat.Pose(CatMove.Run, 6);
+        yield return Wait(0.07f);
         _cat.Do(CatMove.Idle, 8);
     }
 
@@ -816,16 +891,27 @@ public sealed class CatMind
         return Leap(prey.X, Math.Clamp(GetHeight(prey) - 8, 9, HighestJump));
     }
 
-    /// <summary>Straight up, with its paws in the air.</summary>
-    private IEnumerator<object?> JumpUp(float rise)
+    /// <summary>Up, with its paws in the air. Straight up, or a bit towards something.</summary>
+    private IEnumerator<object?> JumpUp(float rise, float? towards = null)
     {
         yield return Keep(CatMove.Crouch, 10, Between(0.25f, 0.6f));
         var gravity = _cat.Lane.Flying.Gravity;
-        _cat.Jump(new Vector2(0, -MathF.Sqrt(2 * gravity * MathF.Max(rise, 3) * _cat.Pixel)));
+        var up = MathF.Sqrt(2 * gravity * MathF.Max(rise, 3) * _cat.Pixel);
+        // With its paws, a bit in front of it, where the flake is at the highest point.
+        var aside = towards is { } x ? Math.Clamp(x - _cat.Position.X - 6 * _cat.Facing * _cat.Pixel, -12 * _cat.Pixel, 12 * _cat.Pixel) : 0;
+        _cat.Jump(new Vector2(aside * gravity / up, -up));
         _cat.Kick(0, new Vector2(0, -40), 2);
         _cat.Do(CatMove.Bat, 10);
         while (_cat.IsInAir)
+        {
+            _scene.HitFlakes(_cat.LaneIndex, _cat.Position + new Vector2(6 * _cat.Facing, 2 - Reach) * _cat.Pixel, 6 * _cat.Pixel, new Vector2(110 * _cat.Facing, -110) * _cat.Pixel);
             yield return null;
+        }
+        _cat.Kick(4, new Vector2(30, -40), 2);
+        _cat.Kick(-4, new Vector2(-30, -40), 2);
+        // Sinks through its legs.
+        _cat.Pose(CatMove.Crouch, 0);
+        yield return Wait(0.09f);
         _cat.Do(CatMove.Idle, 8);
     }
 
@@ -834,17 +920,18 @@ public sealed class CatMind
     {
         yield return TurnTo(x);
         yield return Keep(CatMove.Crouch, 10, Between(0.6f, 1.5f));
-        yield return Leap(x, Between(18, 28));
+        yield return Leap(x, Between(18, 28), true);
 
-        _cat.Kick(4 * _cat.Facing, new Vector2(_cat.Facing * 30, -75), 7);
-        _cat.Kick(8 * _cat.Facing, new Vector2(_cat.Facing * 55, -60), 5);
-        _cat.Kick(0, new Vector2(-_cat.Facing * 40, -70), 5);
-        _cat.Depth = 9;
-        _cat.Lean = 0.75f;
-        _cat.Do(CatMove.Dig, 14);
-        for (var until = _now + Between(0.7f, 1.8f); _now < until;)
+        _cat.Kick(4 * _cat.Facing, new Vector2(_cat.Facing * 30, -80), 9);
+        _cat.Kick(8 * _cat.Facing, new Vector2(_cat.Facing * 55, -65), 7);
+        _cat.Kick(0, new Vector2(-_cat.Facing * 40, -75), 7);
+        _cat.Lean = 0.5f;
+        _cat.Do(CatMove.Burrow, 7);
+        for (var until = _now + Between(0.9f, 2); _now < until;)
         {
-            if (Chance(0.12f))
+            // Only the rump sticks out, wriggling.
+            _cat.Depth = 9 + 1.5f * MathF.Sin(16 * _now);
+            if (Chance(8 * _frame))
                 _cat.Kick(9 * _cat.Facing, new Vector2(_cat.Facing * 15, -45), 1);
             yield return null;
         }
@@ -870,17 +957,16 @@ public sealed class CatMind
     /// <summary>On its back, with the paws in the air. The snow under it goes aside.</summary>
     private IEnumerator<object?> Roll()
     {
-        _cat.Do(CatMove.Roll, 6.5f);
-        var next = _now + 0.4f;
-        while (_cat.Rounds < 1)
+        // Down, paddling for a while, and round again.
+        var paddling = 6 * _random.Next(1, 4);
+        for (var i = 0; i < 4 + paddling; i++)
         {
-            if (_now > next)
-            {
-                next = _now + 0.14f;
-                var side = Chance(0.5f) ? 1 : -1;
-                _cat.Kick(side * Between(2, 8), new Vector2(side * 28, -40), 1);
-            }
-            yield return null;
+            var frame = i < 2 ? i : i < 2 + paddling ? 2 + (i - 2) % 6 : i - paddling + 6;
+            _cat.Pose(CatMove.Roll, frame);
+            var side = Chance(0.5f) ? 1 : -1;
+            if (frame is > 1 and < 8)
+                _cat.Kick(side * Between(3, 10), new Vector2(side * 32, -50), 2);
+            yield return Wait(0.15f);
         }
         _cat.TakeOnBack(3);
         _cat.Do(CatMove.Loaf, 0.9f);
@@ -920,7 +1006,10 @@ public sealed class CatMind
                     yield break;
                 spot = other;
             }
-            yield return GoTo(spot, Stroll, () => !goOn());
+            // Not back and forth for a single step.
+            var ahead = (spot - _cat.Position.X) * side / _cat.Pixel;
+            if (ahead is > 0 or < -8)
+                yield return GoTo(spot, Stroll, () => !goOn());
             if (_cat.Facing != side)
             {
                 _cat.Facing = side;

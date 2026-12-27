@@ -12,7 +12,8 @@ cbuffer LaneData : register(b1)
     float ColumnWidth;
     float Left;         // Where the first column starts
     float Top;          // Highest point of the surface, so nothing above it is shaded
-    float3 LanePadding;
+    float CatsInFront;  // 1 while drawing cats that are not in the snow but in front of it
+    float2 LanePadding;
 };
 
 Texture2D<float> SurfaceHeights : register(t0);
@@ -20,6 +21,13 @@ Texture2D<float> SurfaceHeights : register(t0);
 float4 ToClip(float2 pixel)
 {
     return float4(pixel.x / Size.x * 2 - 1, 1 - pixel.y / Size.y * 2, 0, 1);
+}
+
+float SurfaceAt(float x)
+{
+    float position = clamp((x - Left) / ColumnWidth - 0.5, 0, Columns - 1.001);
+    int column = (int)position;
+    return lerp(SurfaceHeights.Load(int3(column, Row, 0)), SurfaceHeights.Load(int3(column + 1, Row, 0)), position - column);
 }
 
 // Flakes
@@ -51,6 +59,8 @@ float4 DotPS(DotVertex input) : SV_Target
 
 Texture2D<float4> CatSheet : register(t1);
 static const int2 CatSize = int2(40, 28);
+// A cat can be seen this far down in the snow, in layers. The flakes lie in front of it.
+static const float LooseLayers = 1.5;
 
 struct CatVertex
 {
@@ -80,6 +90,10 @@ float4 CatPS(CatVertex input) : SV_Target
     int row = (int)floor(input.Place.y) - (int)round(input.Slope * (column + 0.5)) + CatSize.y;
     if (row < 0 || row >= CatSize.y)
         discard;
+    // The snow hides whole pixels of the cat, never parts of them.
+    float2 middleOfPixel = input.Position.xy + (floor(input.Place) + 0.5 - input.Place) * ColumnWidth / 2;
+    if (!CatsInFront && middleOfPixel.y > SurfaceAt(middleOfPixel.x) + LooseLayers * ColumnWidth)
+        discard;
     int middle = CatSize.x / 2;
     int2 texel = int2(input.Drawing.z > 0 ? middle + column : middle - 1 - column, row);
     float4 colour = CatSheet.Load(int3((int2)input.Drawing.xy * CatSize + texel, 0));
@@ -87,22 +101,17 @@ float4 CatPS(CatVertex input) : SV_Target
 }
 
 // Hills: only a body in the background colour, which hides what is behind it. The snow on it
-// consists of dots.
+// consists of dots. The body starts just below the part of the snow where its own cats can be seen.
 
 float4 LaneVS(uint vertex : SV_VertexID) : SV_Position
 {
     return ToClip(float2((vertex & 1) * Size.x, (vertex >> 1) ? Size.y : Top));
 }
 
-float SurfaceAt(float x)
-{
-    float position = clamp((x - Left) / ColumnWidth - 0.5, 0, Columns - 1.001);
-    int column = (int)position;
-    return lerp(SurfaceHeights.Load(int3(column, Row, 0)), SurfaceHeights.Load(int3(column + 1, Row, 0)), position - column);
-}
-
 float4 LanePS(float4 position : SV_Position) : SV_Target
 {
-    float body = saturate(position.y - SurfaceAt(position.x) + 0.5);
+    // In steps, one per column of snow, because that is how it cuts off a cat behind the hill.
+    float middle = Left + (floor((position.x - Left) / ColumnWidth) + 0.5) * ColumnWidth;
+    float body = saturate(position.y - SurfaceAt(middle) - (LooseLayers + 0.5) * ColumnWidth + 0.5);
     return float4(Background.rgb * body, body);
 }

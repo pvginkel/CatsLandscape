@@ -29,7 +29,11 @@ public enum CatMove
     Shake,
     Dig,
     /// <summary>Poses: looking at the snow below, looking up, ears flat.</summary>
-    Alert
+    Alert,
+    /// <summary>Seen from the front, halfway a turn to the other side.</summary>
+    Turn,
+    /// <summary>With its head in the snow, so that isn't drawn.</summary>
+    Burrow
 }
 
 /// <summary>One cat as the graphics card receives it. Column and row choose the drawing in the sheet.</summary>
@@ -45,7 +49,7 @@ public static class CatArt
     public const int Width = 40;
     public const int Height = 28;
 
-    private static readonly int[] FrameCounts = [10, 8, 8, 4, 6, 8, 5, 5, 2, 13, 2, 2, 4, 3, 4, 10, 4, 4, 3];
+    private static readonly int[] FrameCounts = [10, 8, 8, 4, 6, 8, 5, 5, 2, 13, 2, 2, 4, 3, 4, 10, 4, 4, 3, 1, 2];
     private static readonly int[] Heights;
 
     static CatArt()

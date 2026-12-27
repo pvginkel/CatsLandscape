@@ -173,6 +173,28 @@ public sealed class SnowScene
         return cover;
     }
 
+    /// <summary>The falling flake closest to a place, no farther away than this. Null if there is none.</summary>
+    public Vector2? FindFlake(int lane, Vector2 place, float reach)
+    {
+        Vector2? closest = null;
+        foreach (ref readonly var flake in CollectionsMarshal.AsSpan(_flakes[lane]))
+        {
+            if (Vector2.Distance(flake.Position, place) is var distance && distance < reach)
+                (closest, reach) = (flake.Position, distance);
+        }
+        return closest;
+    }
+
+    /// <summary>Hits the falling flakes around a place, so that they fly off.</summary>
+    public void HitFlakes(int lane, Vector2 place, float reach, Vector2 velocity)
+    {
+        foreach (ref var flake in CollectionsMarshal.AsSpan(_flakes[lane]))
+        {
+            if (Vector2.Distance(flake.Position, place) < reach)
+                flake.Velocity = velocity;
+        }
+    }
+
     private void MoveMouse(float dt, Vector2? mouse)
     {
         // Coming back from another window is a jump, not a gust.
