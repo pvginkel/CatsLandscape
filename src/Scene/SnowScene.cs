@@ -23,7 +23,7 @@ public sealed class SnowScene
     public const int LaneCount = 4;
 
     // 0 is the same everywhere. At 1 the thickest snowfall can be 7 times the thinnest, at 2 already 50 times.
-    private const float Unevenness = 1.8f;
+    private const float Unevenness = 2.2f;
 
     private struct Flake
     {
@@ -32,7 +32,7 @@ public sealed class SnowScene
         public float FallSpeed;
         public float Sway;
         public float SwayRate;
-        public Look Look;
+        public int Size;
     }
 
     private readonly float _height;
@@ -117,18 +117,18 @@ public sealed class SnowScene
                 target[count++] = FadeOut(dot, cover);
             }
         }
-        count += Lanes[lane].Snow.WriteDots(target[count..], (position, look) => ToDot(lane, position, look));
+        count += Lanes[lane].Snow.WriteDots(target[count..], (position, size) => ToDot(lane, position, size));
         foreach (ref readonly var flake in CollectionsMarshal.AsSpan(_flakes[lane]))
         {
             if (count == target.Length)
                 break;
-            target[count++] = ToDot(lane, flake.Position, flake.Look);
+            target[count++] = ToDot(lane, flake.Position, flake.Size);
         }
         return count;
     }
 
-    private Dot ToDot(int lane, Vector2 position, Look look) =>
-        FadeOut(Lanes[lane].ToDot(position, look), GetNearerCover(lane, position.X));
+    private Dot ToDot(int lane, Vector2 position, int size) =>
+        FadeOut(Lanes[lane].ToDot(position, size), GetNearerCover(lane, position.X));
 
     /// <summary>Fades a dot out before it disappears behind a nearer hill, because half dots spoil the grid.</summary>
     private Dot FadeOut(Dot dot, float cover) =>
@@ -210,9 +210,9 @@ public sealed class SnowScene
 
     private Flake NewFlake(Lane lane)
     {
-        // More small flakes than large ones.
-        var size = MathF.Pow(_random.NextSingle(), 1.5f);
-        var speed = AverageFallSpeed(lane) * (0.75f + 0.6f * size);
+        // Large flakes fall faster. Not all of one size at the same speed, or they'd come down in sheets.
+        var size = FlakeSize.Pick(_random);
+        var speed = AverageFallSpeed(lane) * (0.65f + 0.3f * FlakeSize.GetRadius(size) + 0.15f * _random.NextSingle());
         return new Flake
         {
             Position = new Vector2(PickPlace(lane), -10 * _scale),
@@ -220,7 +220,7 @@ public sealed class SnowScene
             FallSpeed = speed,
             Sway = _random.NextSingle() * MathF.Tau,
             SwayRate = 0.5f + _random.NextSingle(),
-            Look = new Look(size, _random.NextSingle())
+            Size = size
         };
     }
 
@@ -282,7 +282,7 @@ public sealed class SnowScene
                 flake.Position.X -= lane.Right - lane.Left;
             flake.Position.Y = MathF.Max(flake.Position.Y, -_height * 0.1f);
 
-            if (lane.Snow.TryLand(flake.Position, flake.Velocity.Length(), flake.Look))
+            if (lane.Snow.TryLand(flake.Position, flake.Velocity.Length(), flake.Size))
             {
                 flakes[i] = flakes[^1];
                 flakes.RemoveAt(flakes.Count - 1);

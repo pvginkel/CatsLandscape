@@ -42,7 +42,7 @@ public sealed class Lane
         }
         Level = level - swell;
         Snow = new SnowPack(Left, groundBottom, Spacing, ground, _scale, random);
-        OldSnow = Enumerable.Range(0, columns).Select(p => GetOldSnow(p, ground[p], groundBottom, random)).ToArray();
+        OldSnow = Enumerable.Range(0, columns).Select(p => GetOldSnow(p, ground[p], groundBottom)).ToArray();
     }
 
     /// <summary>0 for the farthest lane, 1 for the nearest.</summary>
@@ -63,19 +63,18 @@ public sealed class Lane
 
     public float Mix(float far, float near) => far + (near - far) * Nearness;
 
-    public Dot ToDot(Vector2 position, Look look) => new(position.X, position.Y,
-        Mix(1.35f, 3.0f) * (0.55f + 0.85f * look.Size) * _scale,
-        Mix(0.35f, 0.75f) * (0.65f + 0.45f * look.Shade));
+    /// <summary>Flakes are white. Only the distance makes them smaller and a bit fainter.</summary>
+    public Dot ToDot(Vector2 position, int size) =>
+        new(position.X, position.Y, Mix(1.35f, 3.0f) * FlakeSize.GetRadius(size) * _scale, Mix(0.5f, 0.95f));
 
-    private Dot[] GetOldSnow(int column, float ground, float bottom, Random random)
+    private Dot[] GetOldSnow(int column, float ground, float bottom)
     {
         var dots = new Dot[Math.Max(0, (int)MathF.Ceiling((bottom - ground) / Spacing))];
         for (var i = 0; i < dots.Length; i++)
         {
             // Small flakes, dimmer with depth, so that the real snow on top stands out.
-            var size = random.NextSingle();
-            var dot = ToDot(new Vector2(Left + (column + 0.5f) * Spacing, bottom - (dots.Length - i - 0.5f) * Spacing), new Look(0.05f + 0.3f * size * size, 0.5f));
-            dots[i] = dot with { Opacity = dot.Opacity * (0.1f + 0.75f * MathF.Exp(-(i + 1) * Spacing / (90 * _scale))) };
+            var dot = ToDot(new Vector2(Left + (column + 0.5f) * Spacing, bottom - (dots.Length - i - 0.5f) * Spacing), FlakeSize.Smallest);
+            dots[i] = dot with { Opacity = dot.Opacity * (0.07f + 0.5f * MathF.Exp(-(i + 1) * Spacing / (90 * _scale))) };
         }
         return dots;
     }

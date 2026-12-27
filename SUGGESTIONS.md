@@ -2,7 +2,7 @@
 
 An animated Windows desktop background: dark, snowing, with cats playing in the snow. The mouse stirs up the air, and the cats react to it.
 
-Status on 27 December 2026: the desktop layer, the tray menu and the snow are built. The snow consists of real flakes on a grid (section 3). Shifting and the mouse were rebuilt after your feedback and wait for your verdict. No cats yet.
+Status on 27 December 2026: the desktop layer, the tray menu and the snow are built, and the snow is approved apart from small changes. Next step: the first cat (section 2, and "Cats and the mouse" in section 3).
 
 ## Running it
 
@@ -37,7 +37,8 @@ To check a change to the look without waiting for snow to pile up, let it draw a
 - Real snow: every flake that lands stays, with its own size, and piles behave physically. Cats and the mouse move those same flakes. Lying snow is on a grid.
 - Snow is 5 to 10 layers deep. A pile that gets too big holds just a bit too long, and then a lot of it slides out over its surroundings at once.
 - Shifting snow obeys gravity: it only goes down, so valleys fill up. Part of the flakes vanishes during a shift, and never at any other moment.
-- Snow falls unevenly, so that piles form.
+- Snow falls unevenly, so that piles form. The landscape may still be more varied than it is now, and that is the cats' job: they dig, push and pile.
+- All flakes are white, in four sizes.
 - The hills are filled with old snow below the real snow.
 - The front snow lies on the bottom of the screen.
 - The snow is still there after a restart.
@@ -101,23 +102,24 @@ The first version drew a dot pattern on the hills that rose as snow landed. The 
 
 ### Every flake is real, on a grid
 
-- A flake that lands stays as the same dot, with the same size and brightness. Flakes come in different sizes, and on hills further away all of them are smaller.
+- A flake that lands stays as the same dot, with the same size. All flakes are white and come in four sizes, small ones more often than large ones. On hills further away all of them are smaller and a bit fainter, which gives the depth.
 - Falling flakes move freely. Lying flakes each take one spot on a square grid, as in Claude Desktop. On a 4K screen the dots are 16, 12, 10 and 8 pixels apart, from the nearest hill to the farthest (Claude Desktop: 17).
 - The grid looks deliberate, and it keeps the physics simple: every movement is a flake gliding to a neighbouring spot.
 - It also suits pixel cats. One grid cell is exactly two cat pixels wide on every hill, so cats and snow look like parts of the same picture.
 - Each of the four hills starts bare and slowly gets covered. The nearest one is not a slope: its snow lies on the bottom of the screen, on top of the taskbar.
 - A flake with nothing under it falls, and it rolls off a step that is higher than one flake.
-- Snow comes down thicker in some places than in others, up to about 35 times. Those places move slowly, so new piles keep forming elsewhere.
+- Snow comes down thicker in some places than in others, up to about 80 times. Those places move slowly, so new piles keep forming elsewhere.
 - **Old snow:** small, dim flakes fill each hill from its bare ground down to the next hill. They never move, and they are the only flakes that didn't really fall. This replaces the black under the hills ([the options we compared](hill-options.png)).
 
 ### Shifting
 
 - A pile gives way when its sides get too steep. The deeper the snow, the sooner that happens. Not every place holds equally well, so piles don't all go at the same height.
-- Then everything within 18 to 36 grid cells on both sides comes loose at once. It slides down until the slope is gentle, and takes along snow that it runs into. The start is abrupt, and it comes to rest within about a second.
+- Then everything within 30 to 60 grid cells on both sides comes loose at once. It slides down until the slope is gentle, and takes along snow that it runs into. The start is abrupt, and it comes to rest within about a second.
 - No flake ever ends up higher than it was. A valley between two piles fills up.
-- About a third of the loose flakes vanish while they move: 20% in thin snow, up to 60% in the middle of deep snow. That is the only way snow disappears, and it's what keeps the depth in balance.
+- About 10% of the loose flakes vanish while they move: 3% in thin snow, up to 20% in the middle of deep snow. That is the only way snow disappears, and it's what keeps the depth in balance.
 - Snow clings to the ground a little. Without that, the steep parts of the far hills would be swept bare.
-- With normal snowfall, each hill shifts about four times a minute. On average a hill stays between about 6.5 and 11 layers. A pile can be up to 17 high before it goes, and a thin spot about 5.
+- With normal snowfall, each hill shifts about ten times a minute, mostly gently. On average a hill stays between about 7 and 10 layers. A pile can be up to 13 high before it goes, and a thin spot about 5.
+- **The trade-off:** all the snow that falls has to vanish in shifts. The less a shift takes away, the more shifts are needed, and each one flattens the snow a bit. A larger loss gives higher piles and fewer shifts (at 32% it was four a minute); less snowfall gives fewer shifts too.
 - In normal snowfall a bare hill reaches 7 layers after 3 to 5 minutes.
 
 ### The snow is kept
@@ -139,6 +141,7 @@ The snow on the hills is saved when the app exits, when it pauses, and every few
 - **Strength of the breeze:** the two numbers in `MoveMouse`.
 - **How slow is slow:** full push below 700 pixels per second, none above 1400, in `TouchSnow`.
 - **Shifting:** the numbers at the top of `SnowPack.cs`: how steep and how heavy before a pile goes, how gentle it ends, how wide a shift is and how much vanishes.
+- **Number of sizes:** the list in `FlakeSize.cs`. Leaving one out is enough to get three.
 - **How uneven the snow falls:** `Unevenness` at the top of `SnowScene.cs`.
 - **Old snow:** `GetOldSnow` in `Lane.cs`.
 - **Shape and place of the hills:** `Lane.cs`.
@@ -227,7 +230,7 @@ The scene knows nothing about Windows, so it can also be drawn straight to a pic
 Each step ends with something you can look at.
 
 1. **Desktop layer** (built): a dark window behind the icons on the right monitor, with the tray menu. Check that icons still work and that it survives an Explorer restart.
-2. **Snow** (built, waiting for your verdict): falling, airflow, piling up, shifting, dragging the mouse through it, kept between runs.
+2. **Snow** (built): falling, airflow, piling up, shifting, dragging the mouse through it, kept between runs.
 3. **One cat:** walks, sits, rolls, shakes off snow, reacts to the mouse.
 4. **Depth and more cats:** lanes, props, personalities, chasing.
 5. **Snowballs and the snowman.**
@@ -242,5 +245,5 @@ Each step ends with something you can look at.
 
 - **Checked on this PC, desktop layer:** the snow sits behind the icons and above the wallpaper; the other monitor keeps its own photo; both monitors ticked; a second start does nothing. After an Explorer restart the snow comes back by itself. Exiting brings back the original desktop exactly, and after a crash the next start and exit does the same.
 - **Checked on this PC, snow:** after an exit and a new start, the same hills and snow are back.
-- **Checked in a simulation:** steep piles roll out until no step is higher than one flake; no two flakes share a spot, and none keep hanging in the air; in nine minutes of snow on all hills no flake ever ended up higher; with normal and heavy snowfall every hill stays between 6 and 11 layers on average, with light snowfall between 5 and 12; the mouse loses no flakes and leaves no holes; a fast sweep moves no lying snow; a damaged or missing snow file gives bare hills.
+- **Checked in a simulation:** steep piles roll out until no step is higher than one flake; no two flakes share a spot, and none keep hanging in the air; in nine minutes of snow on all hills no flake ever ended up higher; every hill stays between 5 and 10 layers on average, with light, normal and heavy snowfall; the mouse loses no flakes and leaves no holes; a fast sweep moves no lying snow; a damaged or missing snow file gives bare hills.
 - **Not checked:** how dragging through the snow feels with a real mouse, and how a shift looks in motion (only seen as separate pictures); clicking through the tray menu; pausing under a full-screen window, on lock or with the screen off.

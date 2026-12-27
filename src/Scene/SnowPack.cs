@@ -2,11 +2,8 @@ using System.Numerics;
 
 namespace SnowLandscape.Scene;
 
-/// <summary>How a flake looks, for as long as it exists. Both run from 0 to 1.</summary>
-public readonly record struct Look(float Size, float Shade);
-
 /// <summary>A lying flake as it is saved. Height counts grid cells from the ground.</summary>
-public readonly record struct LyingFlake(int Column, int Height, Look Look);
+public readonly record struct LyingFlake(int Column, int Height, int Size);
 
 /// <summary>
 /// The snow lying on one hill: every flake that landed there, each in its own cell of a square
@@ -18,21 +15,21 @@ public sealed class SnowPack
     // A pile gives way when its side drops about this many rows over that many columns. Every layer
     // beyond the light depth weighs down on it as well, so deep snow gives way sooner. After that it
     // comes to rest at a much gentler slope.
-    private const float SteepFall = 8;
+    private const float SteepFall = 11;
     private const int SteepReach = 14;
-    private const float LightDepth = 5;
-    private const float Weight = 0.6f;
+    private const float LightDepth = 3;
+    private const float Weight = 1.2f;
     private const int RestFall = 2;
-    private const int RestReach = 10;
+    private const int RestReach = 5;
     // How much of the slope of the ground doesn't count: snow clings to it a little, or the steep
     // parts of a hill would be swept bare.
     private const float Cling = 0.7f;
     // Part of the flakes that vanishes in the middle of a shift, in thin and in deep snow.
-    private const float LeastLoss = 0.2f;
-    private const float MostLoss = 0.6f;
+    private const float LeastLoss = 0.03f;
+    private const float MostLoss = 0.2f;
     // Half the width of a pile that gives way, in columns.
-    private const int NarrowShift = 18;
-    private const int WideShift = 36;
+    private const int NarrowShift = 30;
+    private const int WideShift = 60;
     private const int LongestPush = 500;
     // How fast a shift comes to rest, per second.
     private const float SlideRate = 4;
@@ -41,7 +38,7 @@ public sealed class SnowPack
     {
         public Vector2 Position;
         public float Speed;
-        public Look Look;
+        public int Size;
         public int Column;
         public int Row;
         public int Lean;
@@ -54,7 +51,7 @@ public sealed class SnowPack
     {
         public Vector2 Position;
         public Vector2 Target;
-        public Look Look;
+        public int Size;
         public float Left;
         public float Duration;
     }
@@ -159,7 +156,7 @@ public sealed class SnowPack
     }
 
     /// <summary>Takes over a falling flake if it has reached the snow or the ground.</summary>
-    public bool TryLand(Vector2 position, float speed, Look look)
+    public bool TryLand(Vector2 position, float speed, int size)
     {
         var column = (int)MathF.Floor((position.X - _left) / _spacing);
         if (column < 0 || column >= Columns)
@@ -173,7 +170,7 @@ public sealed class SnowPack
         while (row < Rows && _cells[Cell(column, row)] != 0)
             row++;
         if (row < Rows)
-            Add(column, row, position, speed, look);
+            Add(column, row, position, speed, size);
         return true;
     }
 
@@ -185,7 +182,7 @@ public sealed class SnowPack
         var row = _floor[flake.Column] + flake.Height;
         if (row >= Rows || _cells[Cell(flake.Column, row)] != 0)
             return;
-        Add(flake.Column, row, new Vector2(CentreX(flake.Column), CentreY(row)), 0, flake.Look);
+        Add(flake.Column, row, new Vector2(CentreX(flake.Column), CentreY(row)), 0, Math.Clamp(flake.Size, FlakeSize.Smallest, FlakeSize.Largest));
         Cover[flake.Column] = CoverTarget(flake.Column);
     }
 
@@ -195,7 +192,7 @@ public sealed class SnowPack
         {
             var flake = _flakes[i];
             if (flake.Column >= 0)
-                yield return new LyingFlake(flake.Column, flake.Row - _floor[flake.Column], flake.Look);
+                yield return new LyingFlake(flake.Column, flake.Row - _floor[flake.Column], flake.Size);
         }
     }
 
@@ -286,21 +283,21 @@ public sealed class SnowPack
         return Cover[column] + (Cover[column + 1] - Cover[column]) * (position - column);
     }
 
-    public int WriteDots(Span<Dot> target, Func<Vector2, Look, Dot> toDot)
+    public int WriteDots(Span<Dot> target, Func<Vector2, int, Dot> toDot)
     {
         var count = 0;
         for (var i = 0; i < _flakesUsed && count < target.Length; i++)
         {
             ref readonly var flake = ref _flakes[i];
             if (flake.Column >= 0)
-                target[count++] = toDot(flake.Position, flake.Look);
+                target[count++] = toDot(flake.Position, flake.Size);
         }
         foreach (var flake in _vanishing)
         {
             if (count == target.Length)
                 break;
             var part = flake.Left / flake.Duration;
-            var dot = toDot(flake.Position, flake.Look);
+            var dot = toDot(flake.Position, flake.Size);
             target[count++] = dot with { Radius = dot.Radius * (0.4f + 0.6f * part), Opacity = dot.Opacity * part };
         }
         return count;
@@ -318,7 +315,7 @@ public sealed class SnowPack
         column >= 0 && column < Columns && row >= _floor[column] && row < Rows
         && _cells[Cell(column, row)] == 0 && !IsTouched(Cell(column, row));
 
-    private void Add(int column, int row, Vector2 position, float speed, Look look)
+    private void Add(int column, int row, Vector2 position, float speed, int size)
     {
         if (!_free.TryPop(out var id))
         {
@@ -326,7 +323,7 @@ public sealed class SnowPack
                 Array.Resize(ref _flakes, _flakes.Length * 2);
             id = _flakesUsed++;
         }
-        _flakes[id] = new Flake { Position = position, Speed = speed, Look = look };
+        _flakes[id] = new Flake { Position = position, Speed = speed, Size = size };
         Occupy(id, column, row);
         Wake(id);
     }
@@ -511,7 +508,7 @@ public sealed class SnowPack
             // Most in the middle, so that no edge remains where the shift ends.
             var distance = (column - middle) / (float)(column < middle ? middle - from + 1 : to - middle + 1);
             var loss = MathF.Cos(MathF.PI / 2 * distance)
-                     * (LeastLoss + (MostLoss - LeastLoss) * Math.Clamp((stack.Count - 4) / 9f, 0, 1));
+                     * (LeastLoss + (MostLoss - LeastLoss) * Math.Clamp((stack.Count - 3) / 8f, 0, 1));
             for (var i = stack.Count - 1; i >= 0; i--)
             {
                 if (_random.NextSingle() >= loss)
@@ -603,7 +600,7 @@ public sealed class SnowPack
     {
         ref var flake = ref _flakes[id];
         var duration = 0.5f + 0.6f * _random.NextSingle();
-        _vanishing.Add(new Vanishing { Position = flake.Position, Target = target, Look = flake.Look, Left = duration, Duration = duration });
+        _vanishing.Add(new Vanishing { Position = flake.Position, Target = target, Size = flake.Size, Left = duration, Duration = duration });
         flake.Column = -1;
         Wake(id);
     }

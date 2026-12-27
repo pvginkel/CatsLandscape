@@ -5,7 +5,7 @@ public sealed record SavedLane(float Shape, IReadOnlyList<LyingFlake> Flakes);
 /// <summary>The snow on all hills, as kept in a file between two runs of the program.</summary>
 public sealed record SavedSnow(IReadOnlyList<SavedLane> Lanes)
 {
-    private const int Format = 0x02574E53; // "SNW", version 2
+    private const int Format = 0x03574E53; // "SNW", version 3
 
     public static SavedSnow? Load(string path)
     {
@@ -22,8 +22,7 @@ public sealed record SavedSnow(IReadOnlyList<SavedLane> Lanes)
                 var flakes = new List<LyingFlake>();
                 for (var left = reader.ReadInt32(); left > 0; left--)
                 {
-                    flakes.Add(new LyingFlake(reader.ReadUInt16(), reader.ReadUInt16(),
-                        new Look(reader.ReadByte() / 255f, reader.ReadByte() / 255f)));
+                    flakes.Add(new LyingFlake(reader.ReadUInt16(), reader.ReadUInt16(), reader.ReadByte()));
                 }
                 lanes.Add(new SavedLane(shape, flakes));
             }
@@ -53,8 +52,7 @@ public sealed record SavedSnow(IReadOnlyList<SavedLane> Lanes)
                 {
                     writer.Write((ushort)flake.Column);
                     writer.Write((ushort)flake.Height);
-                    writer.Write((byte)MathF.Round(flake.Look.Size * 255));
-                    writer.Write((byte)MathF.Round(flake.Look.Shade * 255));
+                    writer.Write((byte)flake.Size);
                 }
             }
         }
