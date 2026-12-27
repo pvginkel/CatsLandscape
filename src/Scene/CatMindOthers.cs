@@ -200,8 +200,11 @@ public sealed partial class CatMind
     private void FeelCrowded(float dt)
     {
         _crowdedFor = !_cat.IsInAir && !_cat.IsAway && _cat.Move != CatMove.Burrow && HasToYield() ? _crowdedFor + dt : 0;
-        if (_crowdedFor > (_urgency < Urgency.Playful ? 0.6f : 0.9f) && _cat.MoveSeconds > 0.17f)
-            Begin(IsStaying ? GiveWay : LetPass, Urgency.Curious);
+        if (_crowdedFor <= (_urgency < Urgency.Playful ? 0.6f : 0.9f) || _cat.MoveSeconds <= 0.17f)
+            return;
+        // Not again at every step, or a cat that lies there would never get up.
+        _crowdedFor = 0;
+        Begin(IsStaying ? GiveWay : LetPass, Urgency.Curious);
     }
 
     private bool HasToYield()
@@ -241,6 +244,9 @@ public sealed partial class CatMind
     /// <summary>One cat goes to a mouse that hangs still, and one or two others follow a bit later. Never all of them.</summary>
     private bool MayVisit(Vector2 mouse)
     {
+        // It was there already when the snow shifted.
+        if (IsVisiting(mouse))
+            return true;
         var (visitors, last) = (0, 0f);
         foreach (var other in _scene.Cats.Where(p => p != _cat).Select(p => p.Mind).Where(p => p.IsVisiting(mouse)))
             (visitors, last) = (visitors + 1, MathF.Max(last, other._visitSince));

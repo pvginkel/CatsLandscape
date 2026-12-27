@@ -180,7 +180,8 @@ public sealed partial class CatMind
             yield return TurnTo(prey._cat.Position.X);
             // The last part in short bits, and flat on the snow in between or when the other one looks back.
             var isClose = GetGap(prey) < 85;
-            for (var next = _now + Between(0.8f, 1.5f); _now < next && GetGap(prey) > 45 && !(isClose && prey.IsLookingBack);)
+            // Once it goes, it goes for more than a moment, or it would only twitch.
+            for (var (least, next) = (_now + 0.3f, _now + Between(0.8f, 1.5f)); _now < next && (_cat.Speed > 0 && _now < least || GetGap(prey) > 45 && !(isClose && prey.IsLookingBack));)
             {
                 _cat.Go(isClose ? 1.3f * Creep : Trot);
                 yield return null;

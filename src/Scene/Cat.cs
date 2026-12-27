@@ -228,8 +228,9 @@ public sealed class Cat
             _ => Steepest
         };
         Slope += (Math.Clamp(_wantedSlope, -steepest, steepest) - Slope) * (1 - MathF.Exp(-dt / (IsInAir ? 0.07f : 0.13f)));
-        // In steps, or the columns of the drawing would keep moving up and down one by one.
-        if (MathF.Abs(Slope - _shownSlope) > 0.07f)
+        // In steps, or the columns of the drawing would keep moving up and down one by one. A cat that rests
+        // doesn't move for a single flake that comes or goes under it.
+        if (MathF.Abs(Slope - _shownSlope) > (IsResting ? 0.12f : 0.07f))
             _shownSlope = MathF.Round(10 * Slope) / 10;
     }
 
@@ -241,9 +242,8 @@ public sealed class Cat
         var (left, right) = GetWalkingRoom();
         // Uphill is slower.
         var step = Facing * Speed * Pixel * dt * (1 - 0.4f * MathF.Max(0, -Slope * Facing));
-        var x = Position.X + step;
-        if (x < left && step < 0 || x > right && step > 0)
-            x = Position.X;
+        // Right up to the edge, or it would never get to a place there.
+        var x = Math.Clamp(Position.X + step, MathF.Min(left, Position.X), MathF.Max(right, Position.X));
         var (y, slope) = GetGround(x);
         // It keeps up with the ground when that goes by fast, or is suddenly a lot lower.
         var isFast = Speed > 60 || y - Position.Y > 4 * Pixel;
@@ -486,8 +486,9 @@ public sealed class Cat
 
     private bool HasBack(int column) => GetBack(column) >= 3;
 
-    /// <summary>The tail and the legs of a cat that walks go up and down too much.</summary>
-    private bool CanHoldSnow(int column) => HasBack(column) && (Move != CatMove.Walk || CatArt.IsLevel(_look, Move, column));
+    /// <summary>The tail and the legs of a cat that walks go up and down too much, and so does the head of one that washes.</summary>
+    private bool CanHoldSnow(int column) => HasBack(column)
+        && (Move is not (CatMove.Walk or CatMove.Wash or CatMove.WashBelly or CatMove.Itch or CatMove.Bat) || CatArt.IsLevel(_look, Move, column));
 
     private int CountOnBack(int column)
     {
@@ -534,8 +535,8 @@ public sealed class Cat
         var part = IsAway ? 1 : IsInAir || Speed > 60 ? 3 * dt : Speed > 0 ? 0.3f * dt : 0;
         for (var i = _onBack.Count - 1; i >= 0; i--)
         {
-            // It also drops where the cat isn't any more, now that it sits or lies differently.
-            if (HasBack(_onBack[i].Column) && _random.NextSingle() >= part)
+            // It also drops where the cat isn't any more, now that it sits or lies differently, or keeps moving. When it walks, that goes bit by bit.
+            if ((Move == CatMove.Walk ? HasBack(_onBack[i].Column) : CanHoldSnow(_onBack[i].Column)) && _random.NextSingle() >= part)
                 continue;
             var (place, size) = (GetPlaceOnBack(_onBack[i].Column, 0), _onBack[i].Size);
             _onBack.RemoveAt(i);

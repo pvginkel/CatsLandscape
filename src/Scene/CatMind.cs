@@ -228,13 +228,21 @@ public sealed partial class CatMind
             return;
         if (sunk > 4)
         {
-            Begin(SlideDown, Urgency.Alarmed);
+            BeginAtPlace(SlideDown);
             return;
         }
         if (_now < _feelAgain || IsAsleep && Chance(0.8f))
             return;
         _feelAgain = _now + Between(40, 120);
-        Begin(Chance(0.3f) ? Startle : LookDown, Urgency.Alarmed);
+        BeginAtPlace(Chance(0.3f) ? Startle : LookDown);
+    }
+
+    /// <summary>Reacts to a shift. A cat that was at the mouse keeps its place there, and goes on when it is over it.</summary>
+    private void BeginAtPlace(Func<IEnumerator<object?>> routine)
+    {
+        var (visit, since, hill) = (_visit, _visitSince, _visitHill);
+        Begin(routine, Urgency.Alarmed);
+        (_visit, _visitSince, _visitHill) = (visit, since, hill);
     }
 
     /// <summary>How high something hangs above the paws of a cat that stands at this X, in cat pixels.</summary>
@@ -961,6 +969,8 @@ public sealed partial class CatMind
         _cat.Pose(CatMove.Alert, 0);
         yield return Wait(Between(0.8f, 1.8f));
         yield return ShakeSnow();
+        // A moment to notice the mouse again.
+        yield return Wait(0.2f);
     }
 
     private IEnumerator<object?> Startle()
@@ -975,6 +985,7 @@ public sealed partial class CatMind
             yield break;
         Turn();
         yield return GoTo(_cat.Position.X + _cat.Facing * Between(60, 120) * _cat.Pixel, Dash);
+        yield return Wait(0.2f);
     }
 
     #endregion
@@ -1161,6 +1172,9 @@ public sealed partial class CatMind
         if (MathF.Abs(place - _cat.Position.X) < _cat.Pixel && _cat.Facing == side)
             yield break;
         yield return StandUp();
+        // What it goes to can lie at the edge of the picture.
+        var (left, right) = _cat.GetWalkingRoom();
+        place = Math.Clamp(place, left, right);
         if ((place - _cat.Position.X) * side < -8 * _cat.Pixel)
             yield return GoTo(place, Stroll);
         yield return TurnTo(_cat.Position.X + 10 * side * _cat.Pixel);
