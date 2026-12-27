@@ -174,7 +174,7 @@ public sealed class SnowScene
             if (cat.LaneIndex == lane && (!onlyResting || cat.IsResting) && cat.TryCatch(position, size, side))
                 return true;
         }
-        return Lanes[lane].Balls.TryCatch(position, size);
+        return Lanes[lane].Balls.TryCatch(position, size, side);
     }
 
     /// <summary>Whether there is room for another snowball on a hill. Always for the two that an unfinished snowman still needs.</summary>
@@ -186,7 +186,7 @@ public sealed class SnowScene
         Snowman == null && !ball.IsGone && ball.IsAtRest && lane.Balls.All.Contains(ball) && ball.Count >= Snowman.BaseSize.Least && ball.Count <= Snowman.BaseSize.Most
             ? lane.Balls.StartSnowman(ball) : null;
 
-    /// <summary>Writes the dots of the snow that lies on one lane, and of what is on its way from there to a ball, and returns how many there are.</summary>
+    /// <summary>Writes the dots of the snow that lies on one lane and on its balls, and of what is on its way to a ball, and returns how many there are.</summary>
     public int WriteLyingDots(int lane, Span<Dot> target)
     {
         var count = 0;

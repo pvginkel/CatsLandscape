@@ -75,6 +75,17 @@ public sealed class Snowman
     /// <summary>How many flakes the next ball must have, or null when all three are there.</summary>
     public (int Least, int Most)? NextSize => GetSize(_balls.Count);
 
+    /// <summary>The ball that lies on top of this one, or null for the highest one and for the one that is on its way up.</summary>
+    public Snowball? GetBallOn(Snowball ball)
+    {
+        for (var i = 1; i < _balls.Count; i++)
+        {
+            if (_balls[i - 1] == ball)
+                return _balls[i];
+        }
+        return null;
+    }
+
     /// <summary>How many flakes a ball must have to be the lowest one.</summary>
     public static (int Least, int Most) BaseSize => Sizes[0];
 

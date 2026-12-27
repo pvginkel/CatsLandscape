@@ -97,6 +97,9 @@ public static class CatArt
     /// <summary>The frame of a hat after this many quarter turns.</summary>
     public static int GetTurnedHat(int quarters) => quarters % 4 is var turned && turned == 0 ? 0 : HatHeight - 1 + turned;
 
+    /// <summary>How high a hat is that somebody wears, in pixels, this many pixels to the right of its middle. 0 where there is no hat.</summary>
+    public static int GetHatHeight(int x) => MathF.Abs(x + 0.5f) > HatWidth / 2 ? 0 : Heights[(SheetHeight / Height - 1) * SheetWidth + Width / 2 + x];
+
     /// <summary>A drawing from the last row of the sheet, with the things that don't belong to a cat.</summary>
     /// <param name="position">The middle of its bottom.</param>
     public static Sprite ToSprite(Lane lane, Vector2 position, int frame, int facing = 1, float slope = 0)

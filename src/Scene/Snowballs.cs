@@ -94,18 +94,18 @@ public sealed class Snowballs(Lane lane, Random random)
             Snowman = null;
     }
 
-    public bool TryCatch(Vector2 position, int size)
+    public bool TryCatch(Vector2 position, int size, int side)
     {
         // This is asked for every flake.
         foreach (var ball in _balls)
         {
-            if (ball.TryCatch(position, size))
+            if (ball.TryCatch(position, size, side))
                 return true;
         }
         return false;
     }
 
-    /// <summary>Writes the flakes that are on their way to the balls, and returns how many there are.</summary>
+    /// <summary>Writes the flakes on the balls and those that are on their way to them, and returns how many there are.</summary>
     public int WriteDots(Span<Dot> target, Func<Vector2, int, Dot> toDot)
     {
         var count = 0;

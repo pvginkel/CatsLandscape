@@ -6,7 +6,8 @@ public sealed record SavedLane(float Shape, IReadOnlyList<LyingFlake> Flakes, IR
 /// <summary>The snow on all hills, as kept in a file between two runs of the program.</summary>
 public sealed record SavedSnow(IReadOnlyList<SavedLane> Lanes)
 {
-    private const int Format = 0x06574E53; // "SNW", version 6
+    private const int Format = 0x07574E53; // "SNW", version 7
+    private const int FormatWithoutSnowOnBalls = 0x06574E53;
     private const int FormatWithoutSnowman = 0x05574E53;
     private const int FormatWithoutBalls = 0x04574E53;
     private const int FormatWithoutFirmness = 0x03574E53;
@@ -17,7 +18,7 @@ public sealed record SavedSnow(IReadOnlyList<SavedLane> Lanes)
         {
             using var reader = new BinaryReader(File.OpenRead(path));
             var format = reader.ReadInt32();
-            if (format is not (Format or FormatWithoutSnowman or FormatWithoutBalls or FormatWithoutFirmness) || reader.ReadByte() != SnowScene.LaneCount)
+            if (format is not (Format or FormatWithoutSnowOnBalls or FormatWithoutSnowman or FormatWithoutBalls or FormatWithoutFirmness) || reader.ReadByte() != SnowScene.LaneCount)
                 return null;
 
             var lanes = new List<SavedLane>();
@@ -32,10 +33,10 @@ public sealed record SavedSnow(IReadOnlyList<SavedLane> Lanes)
                 var firmness = new float[format == FormatWithoutFirmness ? 0 : reader.ReadUInt16()];
                 for (var column = 0; column < firmness.Length; column++)
                     firmness[column] = reader.ReadSingle();
-                var balls = new SavedBall[format is Format or FormatWithoutSnowman ? reader.ReadByte() : 0];
+                var balls = new SavedBall[format is Format or FormatWithoutSnowOnBalls or FormatWithoutSnowman ? reader.ReadByte() : 0];
                 for (var ball = 0; ball < balls.Length; ball++)
-                    balls[ball] = ReadBall(reader);
-                var snowman = format == Format && reader.ReadBoolean() ? ReadSnowman(reader) : null;
+                    balls[ball] = ReadBall(reader, format == Format);
+                var snowman = format is Format or FormatWithoutSnowOnBalls && reader.ReadBoolean() ? ReadSnowman(reader, format == Format) : null;
                 // Anything can be in a damaged file.
                 if (shape is not (>= 0 and <= 1) || !firmness.All(float.IsFinite) || !balls.All(IsGood)
                     || snowman != null && !(float.IsFinite(snowman.Untouched) && snowman.Balls.All(IsGood)))
@@ -50,24 +51,28 @@ public sealed record SavedSnow(IReadOnlyList<SavedLane> Lanes)
         }
     }
 
-    private static bool IsGood(SavedBall ball) => float.IsFinite(ball.Column) && float.IsFinite(ball.Angle) && float.IsFinite(ball.Untouched);
+    private static bool IsGood(SavedBall ball) => float.IsFinite(ball.Column) && float.IsFinite(ball.Angle) && float.IsFinite(ball.Untouched) && float.IsFinite(ball.Sunk);
 
-    private static SavedSnowman ReadSnowman(BinaryReader reader)
+    private static SavedSnowman ReadSnowman(BinaryReader reader, bool hasSnowOnTop)
     {
         var (untouched, hasFace, hasHat) = (reader.ReadSingle(), reader.ReadBoolean(), reader.ReadBoolean());
         var balls = new SavedBall[reader.ReadByte()];
         for (var i = 0; i < balls.Length; i++)
-            balls[i] = ReadBall(reader);
+            balls[i] = ReadBall(reader, hasSnowOnTop);
         return new SavedSnowman(untouched, hasFace, hasHat, balls);
     }
 
-    private static SavedBall ReadBall(BinaryReader reader)
+    private static SavedBall ReadBall(BinaryReader reader, bool hasSnowOnTop)
     {
         var (column, angle, untouched) = (reader.ReadSingle(), reader.ReadSingle(), reader.ReadSingle());
+        var sunk = hasSnowOnTop ? reader.ReadSingle() : 0;
         var flakes = new (int Place, int Size)[reader.ReadUInt16()];
         for (var i = 0; i < flakes.Length; i++)
             flakes[i] = (reader.ReadUInt16(), reader.ReadByte());
-        return new SavedBall(column, angle, untouched, flakes);
+        var onTop = new (int Column, int Size)[hasSnowOnTop ? reader.ReadByte() : 0];
+        for (var i = 0; i < onTop.Length; i++)
+            onTop[i] = (reader.ReadSByte(), reader.ReadByte());
+        return new SavedBall(column, angle, untouched, sunk, flakes, onTop);
     }
 
     public void Save(string path)
@@ -115,10 +120,17 @@ public sealed record SavedSnow(IReadOnlyList<SavedLane> Lanes)
         writer.Write(ball.Column);
         writer.Write(ball.Angle);
         writer.Write(ball.Untouched);
+        writer.Write(ball.Sunk);
         writer.Write((ushort)ball.Flakes.Count);
         foreach (var (place, size) in ball.Flakes)
         {
             writer.Write((ushort)place);
+            writer.Write((byte)size);
+        }
+        writer.Write((byte)ball.OnTop.Count);
+        foreach (var (column, size) in ball.OnTop)
+        {
+            writer.Write((sbyte)column);
             writer.Write((byte)size);
         }
     }
