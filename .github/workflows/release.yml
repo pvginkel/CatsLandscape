@@ -1,0 +1,63 @@
+# A tag like v1.2.3 becomes a release with an installer. Installed copies update themselves from it.
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  # vpk is made for an older .NET than the one installed here.
+  DOTNET_ROLL_FORWARD: Major
+  VPK_TOKEN: ${{ github.token }}
+
+jobs:
+  release:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 11.0.x
+
+      - name: Build
+        run: >
+          dotnet publish src -c Release -r win-x64 --self-contained
+          -p:Version=${GITHUB_REF_NAME#v} -o publish 2>&1 | tee run.log
+
+      # The same version as the Velopack package in CatsLandscape.csproj.
+      - name: Install vpk
+        run: dotnet tool install vpk --version 1.2.161 --tool-path tools 2>&1 | tee run.log
+
+      # For a small update that only has the differences. The first time there is nothing to download.
+      - name: Get the previous release
+        run: >
+          tools/vpk --legacyConsole --skip-updates download github
+          --repoUrl $GITHUB_SERVER_URL/$GITHUB_REPOSITORY 2>&1 | tee run.log
+
+      - name: Pack
+        run: >
+          tools/vpk --legacyConsole --skip-updates pack
+          --packId pvginkel.CatsLandscape --packTitle CatsLandscape --packAuthors pvginkel
+          --packVersion ${GITHUB_REF_NAME#v} --packDir publish --mainExe CatsLandscape.exe
+          --runtime win10.0.26100-x64 --shortcuts StartMenuRoot --noPortable 2>&1 | tee run.log
+
+      - name: Publish the release
+        run: >
+          tools/vpk --legacyConsole --skip-updates upload github
+          --repoUrl $GITHUB_SERVER_URL/$GITHUB_REPOSITORY --publish
+          --releaseName "CatsLandscape ${GITHUB_REF_NAME#v}" --tag $GITHUB_REF_NAME 2>&1 | tee run.log
+
+      # Annotations can be read without signing in, the full log can't. Every step above starts a new
+      # run.log, so this is the output of the one that failed. %0A is a new line in an annotation.
+      - name: Show what went wrong
+        if: failure()
+        run: |
+          echo "::error::$(tail -n 20 run.log 2>&1 | tr -d '\r' | sed 's/%/%25/g' | awk '{ printf "%s%%0A", $0 }')"

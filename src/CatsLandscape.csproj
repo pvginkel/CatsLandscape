@@ -20,6 +20,8 @@
   <ItemGroup>
     <PackageReference Include="Vortice.Direct3D11" Version="3.9.0" />
     <PackageReference Include="Vortice.D3DCompiler" Version="3.9.0" />
+    <!-- .github/workflows/release.yml uses the same version of vpk. -->
+    <PackageReference Include="Velopack" Version="1.2.161" />
   </ItemGroup>
 
   <ItemGroup>

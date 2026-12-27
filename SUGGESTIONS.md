@@ -22,6 +22,25 @@ To check a change to the look without waiting for snow to pile up, let it draw a
 
 `light`, `normal` or `heavy` sets the snowfall. `stir` adds a fast sweep of the mouse, and `push` a slow push through the nearest hill.
 
+### On another PC
+
+- **Installing:** download `pvginkel.CatsLandscape-win-Setup.exe` from the [latest release](https://github.com/pvginkel/CatsLandscape/releases/latest) and start it. It needs no admin rights and brings its own .NET. The program isn't signed, so SmartScreen warns about the download: choose "More info" and then "Run anyway".
+- **Windows version:** it needs Windows 11 24H2 (build 26100) or later. Setup doesn't stop you on an older one, but the snow won't work there.
+- **After installing:** it starts by itself and is in the Start menu. "Start with Windows" is on, and stays off once you turn it off in the tray menu. Only running Setup again turns it back on.
+- **Updates:** they come by themselves. The program looks for a new release a minute after it starts and then once a day. It downloads the update, closes, and starts again as the new version, which shows the normal wallpaper for a few seconds. During a pause or while the PC is locked, it waits.
+- **Settings and snow:** an installed copy keeps them in `%LOCALAPPDATA%\CatsLandscape`, where updates don't touch them. They also stay after uninstalling: delete that folder to get rid of them. A copy that isn't installed, like the one in `app`, keeps them next to itself and doesn't update.
+
+### Making a release
+
+Push a tag with a version number of three parts:
+
+```powershell
+git tag v1.2.3
+git push origin v1.2.3
+```
+
+GitHub Actions (`.github/workflows/release.yml`) then builds it and publishes the release, and installed copies pick it up within a day. They ignore a release that is marked as pre-release on GitHub. If the run fails, the error is in its annotations. If it failed while publishing, delete the draft release before you run it again.
+
 ## Recommendation in short
 
 - **Scene:** layered depth. The cats are flat sprites, but the ground runs from near to far, so cats play near and far. A few props to jump on cover the platform idea.
@@ -139,7 +158,7 @@ The first version drew a dot pattern on the hills that rose as snow landed. The 
 
 ### The snow is kept
 
-The snow on the hills is saved when the app exits, when it pauses, and every few minutes. The next start continues with the same hills and the same flakes. Each monitor has its own file in the `snow` folder next to the app. Delete that file, with the app closed, to start with bare hills.
+The snow on the hills is saved when the app exits, when it pauses, and every few minutes. The next start continues with the same hills and the same flakes. Each monitor has its own file in the `snow` folder, next to the settings. Delete that file, with the app closed, to start with bare hills.
 
 ### Mouse
 

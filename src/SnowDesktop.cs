@@ -147,7 +147,7 @@ internal sealed class SnowDesktop : IDisposable
     private static string GetSnowPath(MonitorInfo monitor)
     {
         var name = string.Concat(monitor.Id.Select(p => char.IsAsciiLetterOrDigit(p) ? p : '-')).Trim('-');
-        return Path.Combine(AppContext.BaseDirectory, "snow", $"{name} {monitor.Bounds.Width}x{monitor.Bounds.Height}.snow");
+        return Path.Combine(Installation.DataFolder, "snow", $"{name} {monitor.Bounds.Width}x{monitor.Bounds.Height}.snow");
     }
 
     private static WindowsWallpaper? TryGetWallpaper(MonitorInfo monitor)

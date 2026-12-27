@@ -1,6 +1,7 @@
 using System.Globalization;
 using CatsLandscape.Render;
 using CatsLandscape.Scene;
+using Velopack;
 
 namespace CatsLandscape;
 
@@ -9,6 +10,15 @@ internal static class Program
     [STAThread]
     private static void Main(string[] args)
     {
+        // Setup and updates start the program as well, only to run one of these hooks. Then it ends in Run,
+        // so this comes before everything else. The updater installs updates itself, not the next start.
+        VelopackApp.Build()
+            .SetAutoApplyOnStartup(false)
+            .OnAfterInstallFastCallback(_ => TrayApp.StartsWithWindows = true)
+            .OnBeforeUninstallFastCallback(_ => TrayApp.RemoveAutostart())
+            .OnRestarted(_ => Updater.WasJustRestarted = true)
+            .Run();
+
         ApplicationConfiguration.Initialize();
 
         // --snapshot <file.png> <seconds> [light|normal|heavy] [stir|push]

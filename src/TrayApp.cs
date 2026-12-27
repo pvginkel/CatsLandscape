@@ -18,6 +18,7 @@ internal sealed class TrayApp : ApplicationContext
     private readonly SystemWatcher _system = new();
     private readonly System.Windows.Forms.Timer _checkDesktop = new() { Interval = 2000 };
     private readonly System.Windows.Forms.Timer _checkCoverage = new() { Interval = 400 };
+    private readonly Updater? _updater;
     private bool _paused;
     private bool _locked;
     private bool _reportedProblem;
@@ -48,6 +49,17 @@ internal sealed class TrayApp : ApplicationContext
         _desktop.Update(IsTicked);
         _checkDesktop.Start();
         _checkCoverage.Start();
+
+        // After an update the program wouldn't know that it was paused, or that the PC is locked.
+        if (Installation.IsInstalled)
+            _updater = new Updater(() => !_paused && !_locked, ExitThread);
+    }
+
+    /// <summary>From here on, an update that gets ready must not start the program again.</summary>
+    protected override void ExitThreadCore()
+    {
+        _updater?.Dispose();
+        base.ExitThreadCore();
     }
 
     protected override void Dispose(bool disposing)
@@ -55,6 +67,7 @@ internal sealed class TrayApp : ApplicationContext
         if (disposing)
         {
             SystemEvents.SessionSwitch -= OnSessionSwitch;
+            _updater?.Dispose();
             _checkDesktop.Dispose();
             _checkCoverage.Dispose();
             _system.Dispose();
@@ -120,7 +133,7 @@ internal sealed class TrayApp : ApplicationContext
         _desktop.Snowfall = value;
     }
 
-    private static bool StartsWithWindows
+    public static bool StartsWithWindows
     {
         get
         {
@@ -135,6 +148,13 @@ internal sealed class TrayApp : ApplicationContext
             else
                 key.DeleteValue(AutostartName, false);
         }
+    }
+
+    /// <summary>For uninstalling. Another copy of the program keeps its entry.</summary>
+    public static void RemoveAutostart()
+    {
+        if (StartsWithWindows)
+            StartsWithWindows = false;
     }
 
     private static string AutostartCommand => $"\"{Environment.ProcessPath}\"";
