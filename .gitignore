@@ -5,3 +5,6 @@ obj/
 
 # The published app, with its settings and saved snow
 /app/
+
+# Notes and test programs for working on it, only on this PC
+/handover/
