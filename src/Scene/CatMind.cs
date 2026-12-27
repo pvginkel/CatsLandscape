@@ -256,6 +256,8 @@ public sealed partial class CatMind
         var (left, right) = _cat.GetWalkingRoom();
         if (_cat.Position.X < left || _cat.Position.X > right)
             return IsGone ? StayAway : ComeIn;
+        if (Plan.HasWorker(this))
+            return _last = ChooseWork();
         if (HasUnfinishedBall)
             return _last = RollBall;
         if (_last != GiveWay && !IsFree(_cat.Position.X))
@@ -285,7 +287,7 @@ public sealed partial class CatMind
                 (RaceAbout, 0.9f * playful / lazy),
                 (RollBall, _scene.Group.IsTimeForBall ? 8 : 0),
                 (BatBall, FindBall() != null ? 1.6f * playful : 0),
-                (PounceOnBall, (FindSnowman() ?? FindBall(60)) != null ? 1.1f * playful * playful : 0)
+                (PounceOnBall, (FindSnowman() != null ? 3 : FindBall(60) != null ? 1.1f : 0) * playful * playful)
             ]
             :
             [

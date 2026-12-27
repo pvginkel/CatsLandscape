@@ -59,6 +59,10 @@ public sealed partial class CatMind
         _game = null;
         _against = null;
         _ball = null;
+        _job = Job.None;
+        _isInPlace = false;
+        // Without a cat that holds it, it falls.
+        _hat = null;
     }
 
     #region Coming and going
@@ -88,6 +92,8 @@ public sealed partial class CatMind
     /// <summary>A hill to come back on, most likely one with few cats, but sometimes one to meet another cat.</summary>
     private int PickHill()
     {
+        if (Plan.HasWorker(this) && Plan.Hill is { } needed)
+            return needed;
         if (Chance(0.35f) && FindCompany() is { } hill)
             return hill;
         Span<float> weights = stackalloc float[SnowScene.LaneCount];
@@ -111,12 +117,15 @@ public sealed partial class CatMind
     /// <summary>Whether there is no other cat close to a place on this hill, or on its way there, nobody is building something, and no snowball lies there.</summary>
     private bool IsFree(float x, float room = 0)
     {
+        if (IsInTheirWay(x))
+            return false;
         var friend = Friend;
         foreach (var other in Neighbours)
         {
             if (other == friend || other == _against)
                 continue;
-            if (MathF.Abs(x - other.Spot) < MathF.Max(MathF.Max(room, _room), other._room) * _cat.Pixel)
+            // Two that build something together don't need that much room.
+            if (MathF.Abs(x - other.Spot) < (IsPartner(other) ? TooClose : MathF.Max(MathF.Max(room, _room), other._room)) * _cat.Pixel)
                 return false;
             if (other._workplace is { } pile && pile != _workplace && MathF.Abs(x - pile) < (HeapRoom + 2 * GetPileHeight(pile)) * _cat.Pixel)
                 return false;

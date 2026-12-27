@@ -170,7 +170,8 @@ public sealed class Snowman
         return true;
     }
 
-    private static (int Least, int Most)? GetSize(int number) => number < Sizes.Length ? Sizes[number] : null;
+    /// <summary>How many flakes a ball must have to be this many balls up, or null when there is no such ball.</summary>
+    public static (int Least, int Most)? GetSize(int number) => number < Sizes.Length ? Sizes[number] : null;
 
     private void Stack(Snowball ball)
     {

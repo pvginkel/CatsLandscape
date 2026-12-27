@@ -10,8 +10,6 @@ public sealed partial class CatMind
     private const float BallSpeed = 12;
     // A ball with less flakes than this can still get a lot larger.
     private const int SmallBall = 70;
-    // For how many seconds nobody jumps on a finished snowman.
-    private const float SnowmanStands = 5 * 60;
 
     // The ball that it is busy with. The others leave that alone.
     private Snowball? _ball;
@@ -31,9 +29,9 @@ public sealed partial class CatMind
     /// <summary>Whether it is busy with this ball, or with the snowman that the ball is a part of.</summary>
     private bool IsMine(Snowball ball) => _ball != null && (ball == _ball || ball.Snowman != null && ball.Snowman == _ball.Snowman);
 
-    /// <summary>The lowest ball of a snowman on this hill that has stood there long enough.</summary>
+    /// <summary>The lowest ball of a snowman on this hill that has stood there long enough. Nobody jumps on one that it built itself.</summary>
     private Snowball? FindSnowman() =>
-        _cat.Lane.Balls.Snowman is { IsFinished: true, Untouched: > SnowmanStands } snowman && IsFreeToPlayWith(snowman.Base) ? snowman.Base : null;
+        _cat.Lane.Balls.Snowman is { IsFinished: true, } snowman && snowman.Untouched > Plan.Stands && !Plan.WasBuiltBy(this) && IsFreeToPlayWith(snowman.Base) ? snowman.Base : null;
 
     /// <summary>The nearest ball on this hill that is free to play with, and that nobody touched for some seconds. Not one of a snowman.</summary>
     private Snowball? FindBall(float untouched = 5) =>
@@ -42,7 +40,7 @@ public sealed partial class CatMind
 
     private bool IsFreeToPlayWith(Snowball ball) =>
         MathF.Abs(ball.Position.X - _cat.Position.X) < 260 * _cat.Pixel && CanBeSeen(_cat.LaneIndex, ball.Position.X)
-        && !Neighbours.Any(q => q._ball == ball || MathF.Abs(q.Spot - ball.Position.X) < UsualRoom * _cat.Pixel);
+        && !Plan.IsOurs(ball) && !Neighbours.Any(q => q._ball == ball || MathF.Abs(q.Spot - ball.Position.X) < UsualRoom * _cat.Pixel);
 
     /// <summary>A ball doesn't roll back over the cat that stands or sits against it.</summary>
     private void HoldBall()
@@ -79,16 +77,10 @@ public sealed partial class CatMind
         yield return StandUp();
         if (ball == null)
         {
-            yield return GoTo(way.Start, Stroll);
-            yield return TurnTo(_cat.Position.X + way.Side * 20 * _cat.Pixel);
-            yield return Sniff();
-            if (!_scene.MayMakeBall(_cat.Lane) || !IsFree(_cat.Position.X + way.Side * 11 * _cat.Pixel))
+            yield return MakeBall(way.Start, way.Side);
+            ball = _ball;
+            if (ball == null)
                 yield break;
-            ball = _ball = _cat.Lane.Balls.Make(_cat.Position.X + _cat.Facing * 11 * _cat.Pixel);
-            yield return Scrape(ball);
-            if (ball.Count < Snowball.Smallest)
-                yield break;
-            yield return Keep(CatMove.Idle, 8, Between(0.4f, 1));
         }
         if (isNew)
             _unfinishedUntil = _now + 90;
@@ -102,6 +94,22 @@ public sealed partial class CatMind
             yield return ShoveBall(ball);
         yield return SitDown();
         yield return LookAtBall(ball, Between(3, 9));
+    }
+
+    /// <summary>Goes somewhere and makes a small ball there. After that it is busy with it, unless it didn't work out.</summary>
+    private IEnumerator<object?> MakeBall(float place, int side)
+    {
+        yield return GoTo(place, Stroll);
+        yield return TurnTo(_cat.Position.X + side * 20 * _cat.Pixel);
+        yield return Sniff();
+        if (!_scene.MayMakeBall(_cat.Lane) || !IsFree(_cat.Position.X + side * 11 * _cat.Pixel))
+            yield break;
+        var ball = _ball = _cat.Lane.Balls.Make(_cat.Position.X + _cat.Facing * 11 * _cat.Pixel);
+        yield return Scrape(ball);
+        if (ball.Count < Snowball.Smallest)
+            _ball = null;
+        else
+            yield return Keep(CatMove.Idle, 8, Between(0.4f, 1));
     }
 
     /// <summary>How far a ball can be rolled from a place, in cat pixels.</summary>
@@ -324,9 +332,12 @@ public sealed partial class CatMind
 
         void Break()
         {
-            if (snowman != null)
+            if (snowman is { IsFinished: true })
+            {
                 snowman.FallApart(new Vector2(_cat.Facing * 45, -45));
-            else if (!ball.IsGone)
+                OffendBuilders(ball.Position.X);
+            }
+            else if (snowman == null && !ball.IsGone)
                 ball.FallApart(new Vector2(_cat.Facing * 20, -45), 60);
         }
     }

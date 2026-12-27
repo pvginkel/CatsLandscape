@@ -82,7 +82,7 @@ public sealed partial class CatMind
     private bool CanJoin(CatMind other)
     {
         var (cat, (left, right)) = (other._cat, other._cat.GetWalkingRoom());
-        return other._urgency == Urgency.None && other is { _game: null, _visit: null, _workplace: null, _isGoingOut: false, _isLeaving: false, IsAsleep: false, IsInHeap: false }
+        return other._urgency == Urgency.None && !Plan.HasWorker(other) && other is { _game: null, _visit: null, _workplace: null, _isGoingOut: false, _isLeaving: false, IsAsleep: false, IsInHeap: false }
             && !cat.IsInAir && cat.Move != CatMove.Burrow && cat.MoveSeconds > 0.17f && cat.Position.X >= left && cat.Position.X <= right && CanBeSeen(cat.LaneIndex, cat.Position.X);
     }
 

@@ -98,7 +98,7 @@ public sealed class SnowScene
         // They come walking in from the side, one by one. A single cat begins on the nearest hill.
         for (var i = 0; i < cats; i++)
             _cats.Add(new Cat(this, i, LaneCount - 1 - i % LaneCount, cats > 1, new Random(_random.Next())));
-        Group = new CatGroup(_cats, seed is { } other ? new Random(other) : new Random());
+        Group = new CatGroup(this, _cats, seed is { } other ? new Random(other) : new Random());
     }
 
     public int Width { get; }

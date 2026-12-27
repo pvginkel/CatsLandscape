@@ -55,6 +55,19 @@ public sealed class Snowballs(Lane lane, Random random)
         return true;
     }
 
+    /// <summary>In how many columns between two places a ball can still take up a flake.</summary>
+    public int CountToTake(float from, float to)
+    {
+        var count = 0;
+        var last = lane.Snow.GetColumn(MathF.Max(from, to));
+        for (var i = lane.Snow.GetColumn(MathF.Min(from, to)); i <= last; i++)
+        {
+            if (_taken[i] <= DeepestTrack - 1 && lane.Snow.GetLayers(i) > LeastLayers)
+                count++;
+        }
+        return count;
+    }
+
     public void Update(float dt)
     {
         for (var i = 0; i < _taken.Length; i++)

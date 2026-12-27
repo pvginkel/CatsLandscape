@@ -211,6 +211,7 @@ public sealed class Cat
         Tilt(dt);
         LoseSnow(dt);
         MoveSlipping(dt);
+        Mind.CarryHat();
     }
 
     private void Tilt(float dt)

@@ -19,7 +19,7 @@ public sealed class CatGroup
     private float _nextBall;
     private int _wanted = 4;
 
-    public CatGroup(IReadOnlyList<Cat> cats, Random random)
+    public CatGroup(SnowScene scene, IReadOnlyList<Cat> cats, Random random)
     {
         _cats = cats;
         _random = random;
@@ -28,10 +28,14 @@ public sealed class CatGroup
         foreach (var cat in cats.OrderBy(_ => random.Next()))
             _until[cat] = order++ < _wanted ? 0 : Between(4, 9) * 60;
         _nextBall = Between(1, 5) * 60;
+        Plan = new SnowmanPlan(scene, new Random(random.Next()));
     }
 
-    /// <summary>Whether one of them can roll a snowball again. All of them together do that only once in a while.</summary>
-    public bool IsTimeForBall => _now > _nextBall;
+    /// <summary>The snowman that they build together.</summary>
+    public SnowmanPlan Plan { get; }
+
+    /// <summary>Whether one of them can roll a snowball again. All of them together do that only once in a while, and not while two of them build a snowman.</summary>
+    public bool IsTimeForBall => _now > _nextBall && Plan.Hill == null;
 
     public void StartBall() => _nextBall = _now + Between(4, 7.5f) * 60;
 
@@ -41,6 +45,7 @@ public sealed class CatGroup
     public void Update(float dt, float mouseRest)
     {
         _now += dt;
+        Plan.Update(dt);
         _untilFollowers -= dt;
         if (mouseRest > 0 && _untilFollowers > 0)
             return;
@@ -51,7 +56,8 @@ public sealed class CatGroup
     /// <summary>Whether a cat that is away can come in now. If so, it stays for a while.</summary>
     public bool MayComeIn(Cat cat)
     {
-        if (_now < _nextArrival || _now < _until[cat] || CountHere() >= _wanted)
+        // One that is needed for the snowman doesn't wait for its turn.
+        if (!Plan.HasWorker(cat.Mind) && (_now < _nextArrival || _now < _until[cat] || CountHere() >= _wanted))
             return false;
         _until[cat] = _now + Between(4, 13) * 60;
         _nextArrival = _now + Between(20, 60);
