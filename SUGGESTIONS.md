@@ -259,6 +259,7 @@ Ideas for the fine tuning once everything else is done.
 - **Snow shifts a little under a walking cat:** as a cat walks over the snow, the flakes under its paws move slightly.
 - **Falling snow behaves less like a fluid:** a cursor that moves through the falling snow now pushes it up a lot, like particles in a liquid. It should look like light snow in air. The cursor has half the strength now, which may be enough.
 - **Snow lands on a snowball like it does on a cat:** a flake that lands on a ball is now swapped for one at the bottom, which goes into the snow under it. So falling snow slowly lifts the ball. It should land and stay on top of it instead.
+- **Snow also lands on a walking cat:** a flake that comes down where a cat is standing still, sitting or lying lands on it, but it falls right through one that walks. It should land on that one too.
 
 ## For the test round
 
