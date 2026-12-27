@@ -256,6 +256,10 @@ Known points to check or fix in step 6.
 - Two checks for a single cat are just too tight and fail on about one run in eight.
 - Repeat all snow checks with six cats: no lost flakes, nothing moves up by itself, 5 to 10 layers on every hill.
 - Not tried yet: pausing under a full-screen window, on lock or with the screen off, with cats.
+- Cats playing together: the mouse or a shift arriving during a chase, a fight, a tumble or in a heap.
+- Heavy snow on a heap of two or three cats: snow sliding between them, and nothing landing under them.
+- Whether the characters really differ over several hours: in one run of 20 minutes ginger slept most instead of the white cat.
+- Whether a chase flows, or stops and turns too often. That needs a look in motion.
 
 ## 6. Still open
 
