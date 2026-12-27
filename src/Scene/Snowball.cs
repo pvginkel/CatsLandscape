@@ -8,7 +8,7 @@ public sealed record SavedBall(float Column, float Angle, float Untouched, IRead
 /// <summary>
 /// A solid ball of real flakes on top of the snow of one hill. They are packed twice as close as in
 /// the snow, in rings around the middle. When the ball rolls the flakes move along their ring by
-/// whole places, so they always are at whole cat pixels from the middle.
+/// whole places. None of that shows: it is drawn as a plain disc of the same pixels as the cats.
 /// </summary>
 public sealed class Snowball
 {
@@ -38,8 +38,6 @@ public sealed class Snowball
     private const float FastestRelease = 45;
     // Once its middle is out of the picture it rolls on at least this fast.
     private const float Leaving = 15;
-    // How bright it is between its flakes, compared to them.
-    private const float Fill = 0.93f;
     // Seconds between two flakes of a ball that nobody wants any more.
     private const float SinkSeconds = 0.15f;
 
@@ -208,28 +206,41 @@ public sealed class Snowball
         IsGone = true;
     }
 
-    /// <summary>First the whole ball, and then its flakes, that are a bit brighter. They show how it rolls.</summary>
+    /// <summary>The flakes that are still on their way to it, and the ball itself. Those that are in it don't show.</summary>
     public int WriteDots(Span<Dot> target, Func<Vector2, int, Dot> toDot)
     {
         if (target.Length <= Count || Count == 0)
             return 0;
-        var middle = GetDrawnMiddle();
-        target[0] = Dot.Solid(middle, Radius, Fill * _lane.ToDot(middle, FlakeSize.Smallest).Opacity);
-        var count = 1;
+        var (middle, radius) = GetDrawnDisc();
+        var count = 0;
         for (var ring = 0; ring < _held.Length; ring++)
         {
             for (var place = 0; place < _held[ring].Length; place++)
             {
-                if (_held[ring][place] is not { Size: not NoFlake } flake)
+                if (_held[ring][place] is not { Size: not NoFlake } flake || flake.Offset == default)
                     continue;
-                var aside = GetPlace(ring, place) - Position;
-                var dot = toDot(aside + middle + flake.Offset, flake.Size);
-                // Its edge is smooth: only flakes that are still on their way stick out.
-                if (flake.Offset != default || aside.Length() + dot.Radius <= Radius)
+                var position = GetPlace(ring, place) + flake.Offset;
+                var dot = toDot(position, flake.Size);
+                // Gone just before it touches the edge. Some places are a bit outside the disc, and a flake there would be a bump on it.
+                if (Vector2.Distance(position, middle) > radius + _lane.PixelSize + dot.Radius)
                     target[count++] = dot;
             }
         }
+        target[count++] = Dot.Solid(middle, radius, _lane.ToDot(middle, FlakeSize.Smallest).Opacity);
         return count;
+    }
+
+    /// <summary>The disc of whole cat pixels that comes closest to it. Like a cat it is at a whole pixel of the screen.</summary>
+    private (Vector2 Middle, float Radius) GetDrawnDisc()
+    {
+        var pixel = _lane.PixelSize;
+        // In a snowman always an even number of pixels across. Then the grid of every ball starts at its middle, just like that of
+        // the face and the hat, and those are all at whole cat pixels from each other.
+        if (Snowman != null)
+            return (CatArt.ToWholePixels(Position), MathF.Round(Radius / pixel) * pixel);
+        // While it grows the bottom stays on the snow. With an odd number across, the middle can be at half a pixel, but never the edges.
+        var radius = MathF.Round(2 * Radius / pixel) * pixel / 2;
+        return (CatArt.ToWholePixels(Position + new Vector2(-radius, Radius)) + new Vector2(radius, -radius), radius);
     }
 
     public SavedBall ToSaved()
@@ -396,9 +407,6 @@ public sealed class Snowball
         }
         return [.. rings.Select(p => p.OrderBy(q => MathF.Atan2(q.Y, q.X)).ToArray())];
     }
-
-    /// <summary>On whole pixels, like the cats.</summary>
-    private Vector2 GetDrawnMiddle() => new(MathF.Round(Position.X), MathF.Round(Position.Y));
 
     private Vector2 GetPlace(int ring, int place)
     {

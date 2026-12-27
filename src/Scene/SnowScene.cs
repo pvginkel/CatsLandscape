@@ -10,11 +10,12 @@ public enum Snowfall
     Heavy
 }
 
-/// <summary>A round dot as the graphics card receives it.</summary>
+/// <summary>A round dot as the graphics card receives it. With an opacity below 0 it is a solid disc, see <see cref="Solid"/>.</summary>
 [StructLayout(LayoutKind.Sequential)]
 public readonly record struct Dot(float X, float Y, float Radius, float Opacity)
 {
-    /// <summary>One that doesn't let anything through that was drawn before it.</summary>
+    /// <summary>A disc of the same pixels as the cats of its lane, that doesn't let anything through that was drawn before it.</summary>
+    /// <param name="radius">Half a whole number of cat pixels. The edges have to be at whole pixels of the screen.</param>
     /// <param name="brightness">From 0, the colour of the background, to 1 for white.</param>
     public static Dot Solid(Vector2 position, float radius, float brightness) => new(position.X, position.Y, radius, -1 - brightness);
 }

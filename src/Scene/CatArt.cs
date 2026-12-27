@@ -1,4 +1,5 @@
 using System.Drawing.Imaging;
+using System.Numerics;
 using System.Reflection;
 using System.Runtime.InteropServices;
 
@@ -98,8 +99,14 @@ public static class CatArt
 
     /// <summary>A drawing from the last row of the sheet, with the things that don't belong to a cat.</summary>
     /// <param name="position">The middle of its bottom.</param>
-    public static Sprite ToSprite(Lane lane, System.Numerics.Vector2 position, int frame, int facing = 1, float slope = 0) =>
-        new(MathF.Round(position.X), MathF.Round(position.Y), lane.PixelSize, slope, frame, SheetHeight / Height - 1, facing, lane.Mix(0.72f, 1));
+    public static Sprite ToSprite(Lane lane, Vector2 position, int frame, int facing = 1, float slope = 0)
+    {
+        var place = ToWholePixels(position);
+        return new Sprite(place.X, place.Y, lane.PixelSize, slope, frame, SheetHeight / Height - 1, facing, lane.Mix(0.72f, 1));
+    }
+
+    /// <summary>The nearest place at whole pixels of the screen. Halves always go the same way, so that the parts of a snowman stay on one grid.</summary>
+    public static Vector2 ToWholePixels(Vector2 position) => Vector2.Round(position, MidpointRounding.AwayFromZero);
 
     /// <summary>How high a cat is in one column of a drawing, in pixels above the ground. 0 where there is no cat.</summary>
     public static int GetHeight(int look, CatMove move, int frame, int x) =>

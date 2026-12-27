@@ -37,7 +37,8 @@ public sealed unsafe class Renderer : IDisposable
         public float ColumnWidth;
         public float Left;
         public float Top;
-        public Vector3 Padding;
+        public float PixelSize;
+        public Vector2 Padding;
     }
 
     private readonly List<IDisposable> _resources = [];
@@ -200,7 +201,8 @@ public sealed unsafe class Renderer : IDisposable
             Columns = lane.Snow.Columns,
             ColumnWidth = lane.Spacing,
             Left = lane.Left,
-            Top = MathF.Floor(lane.Snow.Cover.Min()) - 1
+            Top = MathF.Floor(lane.Snow.Cover.Min()) - 1,
+            PixelSize = lane.PixelSize
         });
     }
 
