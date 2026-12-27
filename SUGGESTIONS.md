@@ -240,6 +240,7 @@ Each step ends with something you can look at.
 Ideas for the fine tuning once everything else is done.
 
 - **Snow shifts a little under a walking cat:** as a cat walks over the snow, the flakes under its paws move slightly.
+- **Falling snow behaves less like a fluid:** a cursor that moves through the falling snow now pushes it up a lot, like particles in a liquid. It should look like light snow in air.
 
 ## 6. Still open
 
