@@ -10,15 +10,9 @@ public enum Snowfall
     Heavy
 }
 
-/// <summary>A round dot as the graphics card receives it. With an opacity below 0 it is a solid disc, see <see cref="Solid"/>.</summary>
+/// <summary>A round dot as the graphics card receives it.</summary>
 [StructLayout(LayoutKind.Sequential)]
-public readonly record struct Dot(float X, float Y, float Radius, float Opacity)
-{
-    /// <summary>A disc of the same pixels as the cats of its lane, that doesn't let anything through that was drawn before it.</summary>
-    /// <param name="radius">Half a whole number of cat pixels. The edges have to be at whole pixels of the screen.</param>
-    /// <param name="brightness">From 0, the colour of the background, to 1 for white.</param>
-    public static Dot Solid(Vector2 position, float radius, float brightness) => new(position.X, position.Y, radius, -1 - brightness);
-}
+public readonly record struct Dot(float X, float Y, float Radius, float Opacity);
 
 /// <summary>
 /// Everything that moves: flakes falling at several distances, the hills they land on, the wind
@@ -192,7 +186,7 @@ public sealed class SnowScene
         Snowman == null && !ball.IsGone && ball.IsAtRest && lane.Balls.All.Contains(ball) && ball.Count >= Snowman.BaseSize.Least && ball.Count <= Snowman.BaseSize.Most
             ? lane.Balls.StartSnowman(ball) : null;
 
-    /// <summary>Writes the dots of the snow that lies on one lane, with the balls in front of it, and returns how many there are.</summary>
+    /// <summary>Writes the dots of the snow that lies on one lane, and of what is on its way from there to a ball, and returns how many there are.</summary>
     public int WriteLyingDots(int lane, Span<Dot> target)
     {
         var count = 0;

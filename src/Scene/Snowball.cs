@@ -1,4 +1,5 @@
 using System.Numerics;
+using System.Runtime.InteropServices;
 
 namespace SnowLandscape.Scene;
 
@@ -6,9 +7,19 @@ namespace SnowLandscape.Scene;
 public sealed record SavedBall(float Column, float Angle, float Untouched, IReadOnlyList<(int Place, int Size)> Flakes);
 
 /// <summary>
+/// A ball as the graphics card receives it: a disc of the same pixels as the cats of its lane, that hides what is
+/// behind it. What it looks like is decided in Shaders.hlsl.
+/// </summary>
+/// <param name="Radius">Half a whole number of cat pixels. The edges have to be at whole pixels of the screen.</param>
+/// <param name="Brightness">From 0, the colour of the background, to 1 for white where the light falls on it.</param>
+/// <param name="Angle">How far it has turned to the right.</param>
+[StructLayout(LayoutKind.Sequential)]
+public readonly record struct DrawnBall(float X, float Y, float Radius, float Brightness, float Angle);
+
+/// <summary>
 /// A solid ball of real flakes on top of the snow of one hill. They are packed twice as close as in
 /// the snow, in rings around the middle. When the ball rolls the flakes move along their ring by
-/// whole places. None of that shows: it is drawn as a plain disc of the same pixels as the cats.
+/// whole places. None of that shows: it is drawn as one white ball in the same pixels as the cats.
 /// </summary>
 public sealed class Snowball
 {
@@ -55,6 +66,7 @@ public sealed class Snowball
     private readonly Random _random;
     private readonly Held[][] _held;
     private float _angle;
+    private float _drawnAngle;
     private float _fallSpeed;
     private int _column = -1;
     private int _shiftsSeen;
@@ -144,7 +156,7 @@ public sealed class Snowball
     public void Place(Vector2 position, float turn = 0)
     {
         Position = position;
-        _angle = (_angle + turn + MathF.Tau) % MathF.Tau;
+        Turn(turn);
         (Speed, _fallSpeed, _push) = (0, 0, null);
     }
 
@@ -206,10 +218,10 @@ public sealed class Snowball
         IsGone = true;
     }
 
-    /// <summary>The flakes that are still on their way to it, and the ball itself. Those that are in it don't show.</summary>
+    /// <summary>The flakes that are still on their way to it. Those that are in it don't show.</summary>
     public int WriteDots(Span<Dot> target, Func<Vector2, int, Dot> toDot)
     {
-        if (target.Length <= Count || Count == 0)
+        if (target.Length < Count)
             return 0;
         var (middle, radius) = GetDrawnDisc();
         var count = 0;
@@ -226,8 +238,14 @@ public sealed class Snowball
                     target[count++] = dot;
             }
         }
-        target[count++] = Dot.Solid(middle, radius, _lane.ToDot(middle, FlakeSize.Smallest).Opacity);
         return count;
+    }
+
+    /// <summary>The ball itself.</summary>
+    public DrawnBall ToDrawn()
+    {
+        var (middle, radius) = GetDrawnDisc();
+        return new DrawnBall(middle.X, middle.Y, radius, _lane.ToDot(middle, FlakeSize.Smallest).Opacity, _drawnAngle);
     }
 
     /// <summary>The disc of whole cat pixels that comes closest to it. Like a cat it is at a whole pixel of the screen.</summary>
@@ -254,6 +272,7 @@ public sealed class Snowball
     public static Snowball Restore(Lane lane, SavedBall saved, Random random)
     {
         var ball = new Snowball(lane, lane.Left + saved.Column * lane.Spacing, random) { _angle = MathF.Abs(saved.Angle) % MathF.Tau, Untouched = MathF.Max(0, saved.Untouched) };
+        ball._drawnAngle = ball._angle;
         foreach (var (index, size) in saved.Flakes)
         {
             var (ring, place) = (0, index);
@@ -363,13 +382,22 @@ public sealed class Snowball
         if ((x - Position.X) * distance <= 0)
             return false;
 
-        _angle = (_angle + (x - Position.X) / MathF.Max(Radius, 2 * _lane.PixelSize) + MathF.Tau) % MathF.Tau;
+        Turn((x - Position.X) / MathF.Max(Radius, 2 * _lane.PixelSize));
         Position = Position with { X = x };
         var column = _lane.Snow.GetColumn(x);
         if (column != _column && Count < MostFlakes && _lane.Balls.TryTake(column, out var from, out var size))
             Add(from, size);
         _column = column;
         return true;
+    }
+
+    private void Turn(float turn)
+    {
+        _angle = (_angle + turn + MathF.Tau) % MathF.Tau;
+        // In the picture it turns by a whole cat pixel at a time, like the frames of pixel art. It has to roll that far back
+        // before it goes back to the step before, so it doesn't flicker when it hardly moves.
+        if (MathF.Abs(MathF.IEEERemainder(_angle - _drawnAngle, MathF.Tau)) * Radius >= _lane.PixelSize)
+            _drawnAngle = _angle;
     }
 
     private void Fall(float dt)

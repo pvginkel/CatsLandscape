@@ -18,6 +18,7 @@ public sealed unsafe class Renderer : IDisposable
     // In heavy snowfall a 4K screen needs up to 31,000 and a very wide one 55,000. What doesn't fit is left out, on the nearest hill first.
     private const int MaxDots = 65536;
     private const int MaxCats = 64;
+    private const int MaxBalls = 64;
     private const int StatusOccluded = 0x087A0001;
     private static readonly Color4 Background = new(0.094f, 0.094f, 0.098f, 1f);
 
@@ -51,13 +52,17 @@ public sealed unsafe class Renderer : IDisposable
     private readonly ID3D11RenderTargetView _targetView;
     private readonly ID3D11VertexShader _dotVertexShader;
     private readonly ID3D11PixelShader _dotPixelShader;
+    private readonly ID3D11VertexShader _ballVertexShader;
+    private readonly ID3D11PixelShader _ballPixelShader;
     private readonly ID3D11VertexShader _laneVertexShader;
     private readonly ID3D11PixelShader _lanePixelShader;
     private readonly ID3D11VertexShader _catVertexShader;
     private readonly ID3D11PixelShader _catPixelShader;
     private readonly ID3D11InputLayout _dotLayout;
+    private readonly ID3D11InputLayout _ballLayout;
     private readonly ID3D11InputLayout _catLayout;
     private readonly ID3D11Buffer _dots;
+    private readonly ID3D11Buffer _balls;
     private readonly ID3D11Buffer _cats;
     private readonly ID3D11ShaderResourceView _catSheet;
     private readonly ID3D11Buffer _frameConstants;
@@ -100,6 +105,16 @@ public sealed unsafe class Renderer : IDisposable
             _dotLayout = Keep(_device.CreateInputLayout(
                 [new InputElementDescription("INSTANCE", 0, Format.R32G32B32A32_Float, 0, 0, InputClassification.PerInstanceData, 1)], dotCode));
 
+            var ballCode = Compiler.Compile(source, "BallVS", "Shaders.hlsl", "vs_5_0").ToArray();
+            _ballVertexShader = Keep(_device.CreateVertexShader(ballCode));
+            _ballPixelShader = Keep(_device.CreatePixelShader(Compiler.Compile(source, "BallPS", "Shaders.hlsl", "ps_5_0").Span));
+            _ballLayout = Keep(_device.CreateInputLayout(
+            [
+                new InputElementDescription("PLACE", 0, Format.R32G32B32A32_Float, 0, 0, InputClassification.PerInstanceData, 1),
+                new InputElementDescription("ANGLE", 0, Format.R32_Float, 16, 0, InputClassification.PerInstanceData, 1)
+            ], ballCode));
+            _balls = Keep(DynamicBuffer(MaxBalls * sizeof(DrawnBall), BindFlags.VertexBuffer));
+
             var catCode = Compiler.Compile(source, "CatVS", "Shaders.hlsl", "vs_5_0").ToArray();
             _catVertexShader = Keep(_device.CreateVertexShader(catCode));
             _catPixelShader = Keep(_device.CreatePixelShader(Compiler.Compile(source, "CatPS", "Shaders.hlsl", "ps_5_0").Span));
@@ -139,6 +154,8 @@ public sealed unsafe class Renderer : IDisposable
         // Two groups per hill: the snow that lies there, and what is in the air.
         Span<int> firstDot = stackalloc int[2 * SnowScene.LaneCount + 1];
         UploadDots(scene, firstDot);
+        Span<int> firstBall = stackalloc int[SnowScene.LaneCount + 1];
+        UploadBalls(scene, firstBall);
         UploadSurfaces(scene);
         Span<int> firstCat = stackalloc int[SnowScene.LaneCount + 1];
         UploadCats(scene, firstCat);
@@ -156,12 +173,13 @@ public sealed unsafe class Renderer : IDisposable
         _context.PSSetShaderResource(0, _surfacesView);
         _context.PSSetShaderResource(1, _catSheet);
 
-        // Far to near: each hill hides what is behind it. Cats stand on its snow, and other flakes fall in front of them.
+        // Far to near: each hill hides what is behind it. Balls and cats are on its snow, and other flakes fall in front of them.
         for (var lane = 0; lane < SnowScene.LaneCount; lane++)
         {
             UseLane(scene.Lanes[lane], lane);
             DrawLane();
             DrawDots(firstDot[2 * lane], firstDot[2 * lane + 1]);
+            DrawBalls(firstBall[lane], firstBall[lane + 1]);
             DrawCats(firstCat[lane], firstCat[lane + 1]);
             DrawDots(firstDot[2 * lane + 1], firstDot[2 * lane + 2]);
         }
@@ -223,6 +241,17 @@ public sealed unsafe class Renderer : IDisposable
         _context.DrawInstanced(4, (uint)(to - from), 0, (uint)from);
     }
 
+    private void DrawBalls(int from, int to)
+    {
+        if (from == to)
+            return;
+        _context.IASetVertexBuffer(0, _balls, (uint)sizeof(DrawnBall));
+        _context.IASetInputLayout(_ballLayout);
+        _context.VSSetShader(_ballVertexShader);
+        _context.PSSetShader(_ballPixelShader);
+        _context.DrawInstanced(4, (uint)(to - from), 0, (uint)from);
+    }
+
     private void DrawCats(int from, int to)
     {
         if (from == to)
@@ -265,6 +294,16 @@ public sealed unsafe class Renderer : IDisposable
             first[2 * lane + 2] = first[2 * lane + 1] + scene.WriteFlyingDots(lane, target[first[2 * lane + 1]..]);
         }
         _context.Unmap(_dots, 0);
+    }
+
+    private void UploadBalls(SnowScene scene, Span<int> first)
+    {
+        var map = _context.Map(_balls, 0, MapMode.WriteDiscard);
+        var target = new Span<DrawnBall>((void*)map.DataPointer, MaxBalls);
+        first[0] = 0;
+        for (var lane = 0; lane < SnowScene.LaneCount; lane++)
+            first[lane + 1] = first[lane] + scene.Lanes[lane].Balls.WriteDrawnBalls(target[first[lane]..]);
+        _context.Unmap(_balls, 0);
     }
 
     private void UploadSurfaces(SnowScene scene)

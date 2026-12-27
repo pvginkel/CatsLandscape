@@ -105,11 +105,24 @@ public sealed class Snowballs(Lane lane, Random random)
         return false;
     }
 
+    /// <summary>Writes the flakes that are on their way to the balls, and returns how many there are.</summary>
     public int WriteDots(Span<Dot> target, Func<Vector2, int, Dot> toDot)
     {
         var count = 0;
         foreach (var ball in _balls)
             count += ball.WriteDots(target[count..], toDot);
+        return count;
+    }
+
+    /// <summary>Writes the balls themselves, and returns how many there are. Those of a snowman go from the bottom up, so that each lies in front of the one below it.</summary>
+    public int WriteDrawnBalls(Span<DrawnBall> target)
+    {
+        var count = 0;
+        foreach (var ball in _balls)
+        {
+            if (ball.Count > 0 && count < target.Length)
+                target[count++] = ball.ToDrawn();
+        }
         return count;
     }
 
