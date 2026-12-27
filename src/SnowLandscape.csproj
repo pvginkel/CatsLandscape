@@ -24,6 +24,7 @@
 
   <ItemGroup>
     <EmbeddedResource Include="Render/Shaders.hlsl" LogicalName="Shaders.hlsl" />
+    <EmbeddedResource Include="Scene/cats.png" LogicalName="cats.png" />
   </ItemGroup>
 
 </Project>

@@ -16,7 +16,8 @@ public readonly record struct Dot(float X, float Y, float Radius, float Opacity)
 
 /// <summary>
 /// Everything that moves: flakes falling at several distances, the hills they land on, the wind
-/// a fast mouse stirs up and the snow a slow one pushes. Knows nothing about windows or drawing.
+/// a fast mouse stirs up, the snow a slow one pushes, and the cats. Knows nothing about windows
+/// or drawing.
 /// </summary>
 public sealed class SnowScene
 {
@@ -40,18 +41,21 @@ public sealed class SnowScene
     private readonly Random _random;
     private readonly WindField _wind;
     private readonly List<Flake>[] _flakes = new List<Flake>[LaneCount];
+    private readonly List<Cat> _cats = [];
     private readonly float[] _spawnDebt = new float[LaneCount];
     private float _time;
 
     private Vector2? _mouse;
     private Vector2 _mouseVelocity;
+    private Vector2 _restPlace;
     private float _firmness;
     private Lane? _touchedLane;
 
     /// <param name="groundBottom">Where the visible ground ends: the top of the taskbar, if there is one.</param>
     /// <param name="saved">Snow from an earlier run, or null to start with bare hills.</param>
-    public SnowScene(int width, int height, int groundBottom, Snowfall snowfall, SavedSnow? saved = null, int? seed = null)
+    public SnowScene(int width, int height, int groundBottom, Snowfall snowfall, SavedSnow? saved = null, int? seed = null, int cats = 1)
     {
+        Width = width;
         _height = height;
         _scale = height / 2160f;
         _random = seed is { } value ? new Random(value) : new Random();
@@ -67,6 +71,7 @@ public sealed class SnowScene
             {
                 foreach (var flake in before.Flakes)
                     lane.Snow.Restore(flake);
+                lane.Snow.RestoreFirmness(before.Firmness);
             }
 
             _flakes[i] = [];
@@ -77,14 +82,30 @@ public sealed class SnowScene
                 _flakes[i].Add(flake);
             }
         }
+
+        // They come walking in from the side, on the nearest hill.
+        for (var i = 0; i < cats; i++)
+            _cats.Add(new Cat(this, i, LaneCount - 1, -(20 + 40 * i) * Lanes[^1].PixelSize, new Random(_random.Next())));
     }
 
+    public int Width { get; }
+    /// <summary>Size of everything relative to a 4K screen.</summary>
+    public float Scale => _scale;
     public Lane[] Lanes { get; }
+    public IReadOnlyList<Cat> Cats => _cats;
+
+    /// <summary>Where the mouse is, or null while it is not over the bare desktop.</summary>
+    public Vector2? Mouse => _mouse;
+    /// <summary>In pixels of a 4K screen per second.</summary>
+    public float MouseSpeed => _mouse == null ? 0 : _mouseVelocity.Length() / _scale;
+    /// <summary>For how many seconds the mouse has been hanging still.</summary>
+    public float MouseRest { get; private set; }
+
     public Snowfall Snowfall { get; set; }
     public int FallingCount => _flakes.Sum(p => p.Count);
 
     public SavedSnow GetSnow() =>
-        new(Lanes.Select(p => new SavedLane(p.Shape, p.Snow.GetLying().ToList())).ToList());
+        new(Lanes.Select(p => new SavedLane(p.Shape, p.Snow.GetLying().ToList(), p.Snow.GetFirmness())).ToList());
 
     /// <param name="mouse">The mouse position in the scene, or null while it is not over the bare desktop.</param>
     public void Update(float dt, Vector2? mouse)
@@ -97,8 +118,11 @@ public sealed class SnowScene
         {
             AddFlakes(i, dt);
             MoveFlakes(i, dt);
+            Lanes[i].Flying.Update(dt);
             Lanes[i].Snow.Update(dt);
         }
+        foreach (var cat in _cats)
+            cat.Update(dt);
     }
 
     /// <summary>Writes the dots of one lane and returns how many there are.</summary>
@@ -124,6 +148,12 @@ public sealed class SnowScene
                 break;
             target[count++] = ToDot(lane, flake.Position, flake.Size);
         }
+        count += Lanes[lane].Flying.WriteDots(target[count..], (position, size) => ToDot(lane, position, size));
+        foreach (var cat in _cats)
+        {
+            if (cat.LaneIndex == lane)
+                count += cat.WriteDots(target[count..], (position, size) => ToDot(lane, position, size));
+        }
         return count;
     }
 
@@ -135,7 +165,7 @@ public sealed class SnowScene
         dot with { Opacity = dot.Opacity * Math.Clamp((cover - dot.Y - dot.Radius) / (5 * _scale), 0, 1) };
 
     /// <summary>Y of the highest snow in front of a lane, at this X.</summary>
-    private float GetNearerCover(int lane, float x)
+    public float GetNearerCover(int lane, float x)
     {
         var cover = float.MaxValue;
         for (var i = lane + 1; i < LaneCount; i++)
@@ -156,6 +186,10 @@ public sealed class SnowScene
             _wind.Push(_mouse!.Value, mouse!.Value, gust, 52 * _scale);
         }
         _mouse = mouse;
+        if (mouse is { } place && Vector2.Distance(place, _restPlace) < 14 * _scale)
+            MouseRest += dt;
+        else
+            (MouseRest, _restPlace) = (0, mouse ?? default);
         _mouseVelocity += (velocity - _mouseVelocity) * (1 - MathF.Exp(-dt / 0.06f));
         TouchSnow(dt);
     }
@@ -282,7 +316,8 @@ public sealed class SnowScene
                 flake.Position.X -= lane.Right - lane.Left;
             flake.Position.Y = MathF.Max(flake.Position.Y, -_height * 0.1f);
 
-            if (lane.Snow.TryLand(flake.Position, flake.Velocity.Length(), flake.Size))
+            if (_cats.Exists(p => p.LaneIndex == index && p.TryCatch(flake.Position, flake.Size))
+                || lane.Snow.TryLand(flake.Position, flake.Velocity.Length(), flake.Size))
             {
                 flakes[i] = flakes[^1];
                 flakes.RemoveAt(flakes.Count - 1);

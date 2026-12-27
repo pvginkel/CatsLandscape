@@ -1,18 +1,21 @@
 namespace SnowLandscape.Scene;
 
-public sealed record SavedLane(float Shape, IReadOnlyList<LyingFlake> Flakes);
+/// <param name="Firmness">Per column, or empty if it isn't known.</param>
+public sealed record SavedLane(float Shape, IReadOnlyList<LyingFlake> Flakes, IReadOnlyList<float> Firmness);
 
 /// <summary>The snow on all hills, as kept in a file between two runs of the program.</summary>
 public sealed record SavedSnow(IReadOnlyList<SavedLane> Lanes)
 {
-    private const int Format = 0x03574E53; // "SNW", version 3
+    private const int Format = 0x04574E53; // "SNW", version 4
+    private const int FormatWithoutFirmness = 0x03574E53;
 
     public static SavedSnow? Load(string path)
     {
         try
         {
             using var reader = new BinaryReader(File.OpenRead(path));
-            if (reader.ReadInt32() != Format || reader.ReadByte() != SnowScene.LaneCount)
+            var format = reader.ReadInt32();
+            if (format is not (Format or FormatWithoutFirmness) || reader.ReadByte() != SnowScene.LaneCount)
                 return null;
 
             var lanes = new List<SavedLane>();
@@ -24,7 +27,10 @@ public sealed record SavedSnow(IReadOnlyList<SavedLane> Lanes)
                 {
                     flakes.Add(new LyingFlake(reader.ReadUInt16(), reader.ReadUInt16(), reader.ReadByte()));
                 }
-                lanes.Add(new SavedLane(shape, flakes));
+                var firmness = new float[format == Format ? reader.ReadUInt16() : 0];
+                for (var column = 0; column < firmness.Length; column++)
+                    firmness[column] = reader.ReadSingle();
+                lanes.Add(new SavedLane(shape, flakes, firmness));
             }
             return new SavedSnow(lanes);
         }
@@ -54,6 +60,9 @@ public sealed record SavedSnow(IReadOnlyList<SavedLane> Lanes)
                     writer.Write((ushort)flake.Height);
                     writer.Write((byte)flake.Size);
                 }
+                writer.Write((ushort)lane.Firmness.Count);
+                foreach (var value in lane.Firmness)
+                    writer.Write(value);
             }
         }
         File.Move(draft, path, true);

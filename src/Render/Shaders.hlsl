@@ -47,6 +47,45 @@ float4 DotPS(DotVertex input) : SV_Target
     return (edge * input.RadiusOpacity.y).xxxx;
 }
 
+// Cats
+
+Texture2D<float4> CatSheet : register(t1);
+static const int2 CatSize = int2(40, 28);
+
+struct CatVertex
+{
+    float4 Position : SV_Position;
+    float2 Place : PLACE;                    // In cat pixels, from the ground between the paws
+    nointerpolation float4 Drawing : DRAWING;
+    nointerpolation float Slope : SLOPE;
+};
+
+// place: X, Y, pixel size, slope. drawing: column and row in the sheet, facing, brightness.
+CatVertex CatVS(float4 place : PLACE, float4 drawing : DRAWING, uint vertex : SV_VertexID)
+{
+    float tilt = ceil(abs(place.w) * CatSize.x / 2);
+    float2 corner = float2(vertex & 1, vertex >> 1);
+    CatVertex output;
+    output.Place = float2((corner.x - 0.5) * CatSize.x, lerp(-CatSize.y - tilt, tilt, corner.y));
+    output.Position = ToClip(place.xy + output.Place * place.z);
+    output.Drawing = drawing;
+    output.Slope = place.w;
+    return output;
+}
+
+float4 CatPS(CatVertex input) : SV_Target
+{
+    // On a slope every column of the drawing moves up or down by whole pixels, so it stays pixel art.
+    int column = (int)floor(input.Place.x);
+    int row = (int)floor(input.Place.y) - (int)round(input.Slope * (column + 0.5)) + CatSize.y;
+    if (row < 0 || row >= CatSize.y)
+        discard;
+    int middle = CatSize.x / 2;
+    int2 texel = int2(input.Drawing.z > 0 ? middle + column : middle - 1 - column, row);
+    float4 colour = CatSheet.Load(int3((int2)input.Drawing.xy * CatSize + texel, 0));
+    return float4(lerp(Background.rgb, colour.rgb, input.Drawing.w) * colour.a, colour.a);
+}
+
 // Hills: only a body in the background colour, which hides what is behind it. The snow on it
 // consists of dots.
 

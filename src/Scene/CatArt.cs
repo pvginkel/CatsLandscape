@@ -1,0 +1,84 @@
+using System.Drawing.Imaging;
+using System.Reflection;
+using System.Runtime.InteropServices;
+
+namespace SnowLandscape.Scene;
+
+/// <summary>What a cat can be seen doing, in the order of the rows in cats.png.</summary>
+public enum CatMove
+{
+    Idle,
+    Walk,
+    Run,
+    Meow,
+    /// <summary>Poses: ahead, blinking, looking left, right and up, tip of the tail up.</summary>
+    Sit,
+    /// <summary>From standing over sitting (frame 5) to lying (frame 7).</summary>
+    LieDown,
+    Wash,
+    WashBelly,
+    Itch,
+    Stretch,
+    Loaf,
+    Sleep,
+    Crouch,
+    /// <summary>Poses: pushing off, stretched out, reaching for the ground.</summary>
+    Leap,
+    Bat,
+    Roll,
+    Shake,
+    Dig,
+    /// <summary>Poses: looking at the snow below, looking up, ears flat.</summary>
+    Alert
+}
+
+/// <summary>One cat as the graphics card receives it. Column and row choose the drawing in the sheet.</summary>
+[StructLayout(LayoutKind.Sequential)]
+public readonly record struct Sprite(float X, float Y, float PixelSize, float Slope, float Column, float Row, float Facing, float Brightness);
+
+/// <summary>
+/// The sheet with cat drawings that art/make_cats.py makes. Every frame faces right, stands on
+/// its bottom row and turns around its middle.
+/// </summary>
+public static class CatArt
+{
+    public const int Width = 40;
+    public const int Height = 28;
+
+    private static readonly int[] FrameCounts = [10, 8, 8, 4, 6, 8, 5, 5, 2, 13, 2, 2, 4, 3, 4, 10, 4, 4, 3];
+    private static readonly int[] Heights;
+
+    static CatArt()
+    {
+        using var stream = Assembly.GetExecutingAssembly().GetManifestResourceStream("cats.png")!;
+        using var bitmap = new Bitmap(stream);
+        var data = bitmap.LockBits(new Rectangle(0, 0, bitmap.Width, bitmap.Height), ImageLockMode.ReadOnly, PixelFormat.Format32bppArgb);
+        (SheetWidth, SheetHeight) = (bitmap.Width, bitmap.Height);
+        Pixels = new byte[SheetWidth * SheetHeight * 4];
+        Marshal.Copy(data.Scan0, Pixels, 0, Pixels.Length);
+        bitmap.UnlockBits(data);
+
+        Heights = new int[SheetWidth * (SheetHeight / Height)];
+        for (var y = SheetHeight - 1; y >= 0; y--)
+        {
+            for (var x = 0; x < SheetWidth; x++)
+            {
+                if (Pixels[(y * SheetWidth + x) * 4 + 3] != 0)
+                    Heights[y / Height * SheetWidth + x] = Height - y % Height;
+            }
+        }
+    }
+
+    public static int SheetWidth { get; }
+    public static int SheetHeight { get; }
+    /// <summary>Blue, green, red and opacity of every pixel.</summary>
+    public static byte[] Pixels { get; }
+
+    public static int CountFrames(CatMove move) => FrameCounts[(int)move];
+
+    public static int GetRow(int look, CatMove move) => look * FrameCounts.Length + (int)move;
+
+    /// <summary>How high a cat is in one column of a drawing, in pixels above the ground. 0 where there is no cat.</summary>
+    public static int GetHeight(int look, CatMove move, int frame, int x) =>
+        x is < 0 or >= Width ? 0 : Heights[GetRow(look, move) * SheetWidth + frame * Width + x];
+}

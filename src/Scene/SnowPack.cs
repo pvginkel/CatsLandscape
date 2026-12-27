@@ -31,6 +31,10 @@ public sealed class SnowPack
     private const int NarrowShift = 30;
     private const int WideShift = 60;
     private const int LongestPush = 500;
+    // Snow that a cat has piled up is packed and holds a lot longer, until it has loosened again.
+    private const float FirmPerFlake = 0.25f;
+    private const float Firmest = 6;
+    private const float FirmSeconds = 400;
     // How fast a shift comes to rest, per second.
     private const float SlideRate = 4;
 
@@ -75,6 +79,7 @@ public sealed class SnowPack
 
     // Not every place holds equally well, and a place that has just shifted holds for a while.
     private readonly float[] _strength;
+    private readonly float[] _firmness;
     private readonly float[] _calmUntil;
     private readonly int[] _surfaceSum;
     private readonly int[] _floorSum;
@@ -114,6 +119,7 @@ public sealed class SnowPack
         _cost = new float[_cells.Length];
         _cameFrom = new int[_cells.Length];
         _visit = new int[_cells.Length];
+        _firmness = new float[Columns];
         _calmUntil = new float[Columns];
         _surfaceSum = new int[Columns + 1];
         _floorSum = new int[Columns + 1];
@@ -132,6 +138,10 @@ public sealed class SnowPack
 
     public int Count => _flakesUsed - _free.Count;
     public int AwakeCount => _awake.Count;
+
+    /// <summary>How many times snow has shifted, and between which columns the last time.</summary>
+    public int ShiftCount { get; private set; }
+    public (int From, int To) LastShift { get; private set; }
 
     /// <summary>Average number of layers.</summary>
     public float Depth => Count / (float)Columns;
@@ -184,6 +194,68 @@ public sealed class SnowPack
             return;
         Add(flake.Column, row, new Vector2(CentreX(flake.Column), CentreY(row)), 0, Math.Clamp(flake.Size, FlakeSize.Smallest, FlakeSize.Largest));
         Cover[flake.Column] = CoverTarget(flake.Column);
+    }
+
+    /// <summary>How firmly packed the snow is per column, 0 for snow that just fell.</summary>
+    public IReadOnlyList<float> GetFirmness() => _firmness;
+
+    public void RestoreFirmness(IReadOnlyList<float> firmness)
+    {
+        for (var column = 0; column < Columns && firmness.Count == Columns; column++)
+            _firmness[column] = Math.Clamp(firmness[column], 0, Firmest);
+    }
+
+    /// <summary>The column at this X, or the nearest one.</summary>
+    public int GetColumn(float x) => Math.Clamp((int)MathF.Floor((x - _left) / _spacing), 0, Columns - 1);
+
+    public int GetLayers(int column) => _top[column] - _floor[column];
+
+    /// <summary>Takes the top flake of a column away. Whoever takes it has to put it somewhere else.</summary>
+    public bool TryTake(int column, out Vector2 position, out int size)
+    {
+        (position, size) = (default, 0);
+        var row = _top[column] - 1;
+        if (row < _floor[column])
+            return false;
+        var id = _cells[Cell(column, row)] - 1;
+        (position, size) = (_flakes[id].Position, _flakes[id].Size);
+        Vacate(column, row);
+        _flakes[id].Column = -1;
+        Wake(id);
+        WakeAround(column, row);
+        return true;
+    }
+
+    /// <summary>Packs the snow in a column a bit more, by what a cat throws on it.</summary>
+    public void MakeFirmer(int column) => _firmness[column] = MathF.Min(_firmness[column] + FirmPerFlake, Firmest);
+
+    /// <summary>
+    /// Something stands on these columns: the flake that sticks out most rolls to the lowest place
+    /// next to it. On a slope that is measured from the line between both ends.
+    /// </summary>
+    public void Flatten(int from, int to, float speed)
+    {
+        (from, to) = (Math.Max(from, 0), Math.Min(to, Columns - 1));
+        if (to - from < 2)
+            return;
+        float Bulge(int column) => _top[column] - (_top[from] + (_top[to] - _top[from]) * (column - from) / (float)(to - from));
+        var (high, low) = (from, from);
+        for (var column = from; column <= to; column++)
+        {
+            if (Bulge(column) > Bulge(high))
+                high = column;
+            if (Bulge(column) < Bulge(low))
+                low = column;
+        }
+        if (Bulge(high) - Bulge(low) < 2 || _top[high] <= _top[low] + 1 || _top[high] == _floor[high])
+            return;
+
+        var (oldRow, id) = (_top[high] - 1, _cells[Cell(high, _top[high] - 1)] - 1);
+        Vacate(high, oldRow);
+        Occupy(id, low, _top[low]);
+        _flakes[id].Speed = MathF.Max(_flakes[id].Speed, speed);
+        Wake(id);
+        WakeAround(high, oldRow);
     }
 
     public IEnumerable<LyingFlake> GetLying()
@@ -308,6 +380,8 @@ public sealed class SnowPack
     private float CentreY(int row) => _bottom - (row + 0.5f) * _spacing;
     private Vector2 Centre(int cell) => new(CentreX(cell % Columns), CentreY(cell / Columns));
     private float NextStrength() => 0.8f + 0.4f * _random.NextSingle();
+
+    private bool IsFirm(int column) => _firmness[column] > 0.5f;
 
     private bool IsTouched(int cell) => _touchRadius > 0 && Vector2.DistanceSquared(Centre(cell), _touch) < _touchRadius * _touchRadius;
 
@@ -457,6 +531,8 @@ public sealed class SnowPack
         if (_untilNextCheck > 0)
             return;
         _untilNextCheck = 0.25f;
+        for (var column = 0; column < Columns; column++)
+            _firmness[column] *= 1 - 0.25f / FirmSeconds;
         if (FindWeakestPile() is var pile && pile >= 0)
             LetGo(pile, _random.Next(NarrowShift, WideShift + 1));
     }
@@ -482,7 +558,7 @@ public sealed class SnowPack
                 continue;
             var fall = MathF.Max(0, MathF.Max(Fall(column, column - SteepReach), Fall(column, column + SteepReach)));
             var depth = Average(_surfaceSum, column) - Average(_floorSum, column);
-            var load = (fall + Weight * MathF.Max(0, depth - LightDepth)) / (SteepFall * _strength[column]);
+            var load = (fall + Weight * MathF.Max(0, depth - LightDepth)) / (SteepFall * (_strength[column] + _firmness[column]));
             if (load > most)
                 (weakest, most) = (column, load);
         }
@@ -492,18 +568,29 @@ public sealed class SnowPack
     /// <summary>
     /// Lets the snow around a column come loose. It slides down until the slope is gentle, taking
     /// along the snow it runs into, and part of it vanishes on the way. No flake ever ends up higher.
+    /// Firm snow stays where it is and only catches what slides onto it, unless it gives way itself.
     /// </summary>
     private void LetGo(int middle, int half)
     {
+        for (var side = -1; side <= 1; side += 2)
+        {
+            for (var column = middle; column >= 0 && column < Columns && IsFirm(column); column += side)
+                _firmness[column] = column == middle && side < 0 ? _firmness[column] : 0;
+        }
+
         var stacks = new List<int>?[Columns];
         var (from, to) = (Math.Max(0, middle - half), Math.Min(Columns - 1, middle + half));
+        (LastShift, ShiftCount) = ((from, to), ShiftCount + 1);
         for (var column = from; column <= to; column++)
-            stacks[column] = TakeUp(column);
+        {
+            if (!IsFirm(column))
+                stacks[column] = TakeUp(column);
+        }
         Spread(stacks, ref from, ref to);
 
         for (var column = from; column <= to; column++)
         {
-            if (stacks[column] is not { } stack)
+            if (stacks[column] is not { } stack || IsFirm(column))
                 continue;
             // Most in the middle, so that no edge remains where the shift ends.
             var distance = (column - middle) / (float)(column < middle ? middle - from + 1 : to - middle + 1);
@@ -527,6 +614,8 @@ public sealed class SnowPack
                 continue;
             for (var i = 0; i < stack.Count; i++)
                 PutDown(stack[i], column, _floor[column] + i);
+            if (IsFirm(column))
+                continue;
             _strength[column] = strength;
             _calmUntil[column] = calmUntil;
         }
@@ -551,7 +640,7 @@ public sealed class SnowPack
             for (var i = first; i <= last; i++)
             {
                 var column = round % 2 == 0 ? i : first + last - i;
-                if (stacks[column] is not { Count: > 0 } stack)
+                if (stacks[column] is not { Count: > 0 } stack || IsFirm(column))
                     continue;
                 var (left, right) = (Fall(column, column - RestReach), Fall(column, column + RestReach));
                 if (MathF.Max(left, right) < RestFall)

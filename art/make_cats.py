@@ -1,0 +1,223 @@
+"""
+Builds src/Scene/cats.png, the sheet with all cat drawings, from the Pet Cats Pack by LuizMelo.
+
+The pack has no snow moves. They are put together here from parts of its frames, so that all six
+cats get the same moves. Run it after changing something: python art/make_cats.py
+
+The sheet has a block of rows per cat, and in each block a row per move in the order of MOVES,
+which must match CatMove in CatArt.cs. Every frame is WIDTH x HEIGHT, faces right, stands on the
+bottom row and turns around the middle.
+"""
+import math
+from pathlib import Path
+
+from PIL import Image
+
+WIDTH, HEIGHT = 40, 28
+LEFT, GROUND = 4, 32  # Where a frame of the sheet starts in a frame of the pack, and its first row below the paws.
+
+HERE = Path(__file__).parent
+PACK = HERE / 'pet-cats-pack'
+CLEAR = (0, 0, 0, 0)
+
+
+def blank():
+    return Image.new('RGBA', (50, 50), CLEAR)
+
+
+def part(image, left, top, right, bottom):
+    """The same frame with only what is inside the box."""
+    result = blank()
+    result.paste(image.crop((left, top, right, bottom)), (left, top))
+    return result
+
+
+def without(image, left, top, right, bottom):
+    result = image.copy()
+    result.paste(CLEAR, (left, top, right, bottom))
+    return result
+
+
+def moved(image, dx, dy):
+    result = blank()
+    result.paste(image, (dx, dy))
+    return result
+
+
+def over(*images):
+    """Stacks frames, the last one on top."""
+    result = blank()
+    for image in images:
+        result.alpha_composite(image)
+    return result
+
+
+def dotted(image, colour, *places):
+    result = image.copy()
+    for place in places:
+        result.putpixel(place, colour)
+    return result
+
+
+def upside_down(image):
+    """Turned over, resting on the ground."""
+    result = image.transpose(Image.Transpose.FLIP_TOP_BOTTOM)
+    return moved(result, 0, GROUND - result.getbbox()[3])
+
+
+class Cat:
+    def __init__(self, number):
+        self.number = number
+        self.idle = self.load('Idle')
+        self.walk = self.load('Walk')
+        self.run = self.load('Run')
+        self.lying = self.load('Laying')
+        self.stretch = self.load('Stretching')
+        self.sit = self.load('Sitting')[0]
+        self.wash = self.load('Licking 1')
+        self.flat = self.load('Sleeping2')[0]
+        self.tail = self.idle[0].getpixel((18, 29))
+
+    def load(self, name):
+        path = PACK / f'Cat-{self.number}' / f'Cat-{self.number}-{name}.png'
+        if not path.exists():
+            return None
+        strip = Image.open(path).convert('RGBA')
+        # A few stray pixels are nearly transparent.
+        strip.putalpha(strip.getchannel('A').point(lambda a: 255 if a > 127 else 0))
+        return [strip.crop((x, 0, x + 50, 50)) for x in range(0, strip.width, 50)]
+
+    def make_sit(self):
+        """Poses: ahead, blinking, looking left, right and up, and with the tip of the tail up."""
+        face = (25, 18, 30, 22)
+        fur = self.sit.getpixel((27, 18))
+
+        def look(dx, dy):
+            under = self.sit.copy()
+            under.paste(fur, (26, 19, 29, 21))
+            return over(under, part(moved(part(self.sit, 26, 19, 29, 22), dx, dy), *face))
+
+        blink = dotted(self.sit, fur, (26, 19), (28, 19))
+        tail = dotted(without(self.sit, 18, 31, 20, 32), self.sit.getpixel((19, 31)), (19, 30), (18, 29))
+        return [self.sit, blink, look(-1, 0), look(1, 0), look(0, -1), tail]
+
+    def make_loaf(self):
+        loaf = self.lying[7]
+        return [loaf, over(moved(part(loaf, 20, 28, 29, 30), 0, -1), loaf)]
+
+    def make_sleep(self):
+        return [self.flat, over(moved(part(self.flat, 20, 28, 27, 30), 0, -1), self.flat)]
+
+    def make_crouch(self):
+        """Low, with the rump up and swaying before a leap."""
+        low = self.lying[7]
+        rump = part(low, 18, 28, 26, 32)
+        tails = [[(19, 28), (18, 28), (17, 27), (16, 27), (15, 26)], [(19, 28), (18, 28), (17, 28), (16, 27), (15, 27)]]
+        return [dotted(over(moved(rump, dx, -1), low), self.tail, *((x + dx, y) for x, y in tails[i % 2]))
+                for i, dx in enumerate((0, -1, 0, 1))]
+
+    def make_leap(self):
+        """Poses: pushing off, stretched out, reaching for the ground."""
+        return [self.run[1], self.run[3], self.run[4]]
+
+    def make_bat(self):
+        """Upright on the hind legs, with the front paws in the air."""
+        back = part(self.idle[0], 20, 22, 30, 28)
+        body = over(moved(back, 2, 0), back).rotate(90, expand=False, center=(26, 25))
+        body = moved(body, -2, -3)
+        hind = part(self.idle[0], 20, 26, 25, 32)
+        other_hind = part(self.idle[0], 25, 27, 28, 32)
+        head = moved(part(self.idle[0], 29, 18, 35, 24), -4, -5)
+        tail = dotted(blank(), self.tail, (20, 29), (19, 30), (18, 31), (17, 31), (16, 31), (15, 30))
+        paw = part(self.idle[0], 28, 27, 30, 32).transpose(Image.Transpose.FLIP_TOP_BOTTOM)
+
+        def reach(x, top):
+            box = paw.getbbox()
+            return moved(paw, x - box[0], top - box[1])
+
+        rest = [tail, body, other_hind, hind]
+        return [over(reach(29, 12), *rest, head, reach(26, 13)),
+                over(reach(29, 9), *rest, head, reach(26, 14)),
+                over(reach(31, 12), *rest, head, reach(26, 11)),
+                over(reach(30, 15), *rest, head, reach(26, 9))]
+
+    def make_roll(self):
+        """Over onto the back, paddling with the paws, and round again."""
+        def on_back(k):
+            cat = self.walk[k]
+            legs = part(cat, 20, 28, 36, 32)
+            body = upside_down(over(part(cat, 20, 22, 30, 32), legs))
+            head = moved(upside_down(part(cat, 30, 16, 38, 25)), -1, 0)
+            return over(head, body)
+        return [self.lying[7], self.flat] + [on_back(k) for k in (0, 2, 4, 6, 4, 2)] + [self.flat, self.lying[7]]
+
+    def make_shake(self):
+        """The fur swings from side to side, the paws stay where they are."""
+        def swing(phase):
+            result = blank()
+            for y in range(50):
+                height = min(max(31 - y, 0) / 6, 1)
+                result.paste(self.idle[4].crop((0, y, 50, y + 1)), (round(1.4 * height * math.sin(y * 0.8 + phase)), y))
+            return result
+        return [swing(k * math.pi / 2) for k in range(4)]
+
+    def make_dig(self):
+        """Head down and rump up, scraping the snow backwards with one paw after the other."""
+        def scrape(k, back):
+            cat = self.stretch[k]
+            paws = over(part(cat, 27, 29, 40, 32), part(cat, 30, 28, 40, 29))
+            rest = without(without(cat, 27, 29, 40, 32), 30, 28, 40, 29)
+            return over(rest, moved(paws, -back, 0))
+        return [scrape(5, 0), scrape(3, 1), scrape(5, 5), scrape(3, 3)]
+
+    def make_alert(self):
+        """Poses on four legs: looking at the snow below, looking up, and with the ears flat."""
+        head = part(self.idle[0], 29, 14, 36, 24)
+        body = without(self.idle[0], 29, 14, 36, 22)
+        up = part(self.stretch[9], 25, 22, 34, 26)
+        flat = without(self.idle[0], 29, 14, 36, 20)
+        return [over(body, moved(head, 1, 3)), over(body, moved(up, 2, -3)), flat]
+
+    def moves(self):
+        return [
+            ('Idle', self.idle),
+            ('Walk', self.walk),
+            ('Run', self.run),
+            ('Meow', self.load('Meow')),
+            ('Sit', self.make_sit()),
+            ('LieDown', self.lying),
+            ('Wash', self.wash),
+            ('WashBelly', self.load('Licking 2')),
+            ('Itch', self.load('Itch') or self.wash[1:3]),
+            ('Stretch', self.stretch),
+            ('Loaf', self.make_loaf()),
+            ('Sleep', self.make_sleep()),
+            ('Crouch', self.make_crouch()),
+            ('Leap', self.make_leap()),
+            ('Bat', self.make_bat()),
+            ('Roll', self.make_roll()),
+            ('Shake', self.make_shake()),
+            ('Dig', self.make_dig()),
+            ('Alert', self.make_alert()),
+        ]
+
+
+def main():
+    cats = [Cat(number).moves() for number in range(1, 7)]
+    columns = max(len(frames) for moves in cats for _, frames in moves)
+    rows = len(cats[0])
+    sheet = Image.new('RGBA', (columns * WIDTH, len(cats) * rows * HEIGHT), CLEAR)
+    for block, moves in enumerate(cats):
+        for row, (name, frames) in enumerate(moves):
+            for column, frame in enumerate(frames):
+                box = frame.getbbox()
+                if box[0] < LEFT or box[2] > LEFT + WIDTH or box[1] < GROUND - HEIGHT or box[3] > GROUND:
+                    raise SystemExit(f'cat {block + 1}, {name} {column} does not fit: {box}')
+                sheet.paste(frame.crop((LEFT, GROUND - HEIGHT, LEFT + WIDTH, GROUND)),
+                            (column * WIDTH, (block * rows + row) * HEIGHT))
+    sheet.save(HERE.parent / 'src' / 'Scene' / 'cats.png', optimize=True)
+    print(f'{sheet.width}x{sheet.height}, {rows} moves:', ', '.join(f'{name} {len(frames)}' for name, frames in cats[0]))
+
+
+if __name__ == '__main__':
+    main()

@@ -42,6 +42,7 @@ public sealed class Lane
         }
         Level = level - swell;
         Snow = new SnowPack(Left, groundBottom, Spacing, ground, _scale, random);
+        Flying = new FlyingSnow(this);
         // The same hill gets the same flakes again after a restart.
         var sizes = new Random(BitConverter.SingleToInt32Bits(shape));
         OldSnow = Enumerable.Range(0, columns).Select(p => GetOldSnow(p, ground[p], groundBottom, sizes)).ToArray();
@@ -60,6 +61,8 @@ public sealed class Lane
     /// <summary>Average Y of the bare ground.</summary>
     public float Level { get; }
     public SnowPack Snow { get; }
+    /// <summary>What cats throw up.</summary>
+    public FlyingSnow Flying { get; }
     /// <summary>Per column, from the top down: snow from long ago that fills the hill under the bare ground. It never moves.</summary>
     public Dot[][] OldSnow { get; }
 

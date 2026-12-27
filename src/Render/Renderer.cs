@@ -16,6 +16,7 @@ namespace SnowLandscape.Render;
 public sealed unsafe class Renderer : IDisposable
 {
     private const int MaxDots = 32768;
+    private const int MaxCats = 64;
     private const int StatusOccluded = 0x087A0001;
     private static readonly Color4 Background = new(0.094f, 0.094f, 0.098f, 1f);
 
@@ -50,8 +51,13 @@ public sealed unsafe class Renderer : IDisposable
     private readonly ID3D11PixelShader _dotPixelShader;
     private readonly ID3D11VertexShader _laneVertexShader;
     private readonly ID3D11PixelShader _lanePixelShader;
+    private readonly ID3D11VertexShader _catVertexShader;
+    private readonly ID3D11PixelShader _catPixelShader;
     private readonly ID3D11InputLayout _dotLayout;
+    private readonly ID3D11InputLayout _catLayout;
     private readonly ID3D11Buffer _dots;
+    private readonly ID3D11Buffer _cats;
+    private readonly ID3D11ShaderResourceView _catSheet;
     private readonly ID3D11Buffer _frameConstants;
     private readonly ID3D11Buffer _laneConstants;
     private readonly ID3D11Texture2D _surfaces;
@@ -92,6 +98,22 @@ public sealed unsafe class Renderer : IDisposable
             _dotLayout = Keep(_device.CreateInputLayout(
                 [new InputElementDescription("INSTANCE", 0, Format.R32G32B32A32_Float, 0, 0, InputClassification.PerInstanceData, 1)], dotCode));
 
+            var catCode = Compiler.Compile(source, "CatVS", "Shaders.hlsl", "vs_5_0").ToArray();
+            _catVertexShader = Keep(_device.CreateVertexShader(catCode));
+            _catPixelShader = Keep(_device.CreatePixelShader(Compiler.Compile(source, "CatPS", "Shaders.hlsl", "ps_5_0").Span));
+            _catLayout = Keep(_device.CreateInputLayout(
+            [
+                new InputElementDescription("PLACE", 0, Format.R32G32B32A32_Float, 0, 0, InputClassification.PerInstanceData, 1),
+                new InputElementDescription("DRAWING", 0, Format.R32G32B32A32_Float, 16, 0, InputClassification.PerInstanceData, 1)
+            ], catCode));
+            _cats = Keep(DynamicBuffer(MaxCats * sizeof(Sprite), BindFlags.VertexBuffer));
+            fixed (byte* pixels = CatArt.Pixels)
+            {
+                _catSheet = Keep(_device.CreateShaderResourceView(Keep(_device.CreateTexture2D(
+                    new Texture2DDescription(Format.B8G8R8A8_UNorm, (uint)CatArt.SheetWidth, (uint)CatArt.SheetHeight, 1, 1, BindFlags.ShaderResource, ResourceUsage.Immutable),
+                    new SubresourceData(pixels, (uint)CatArt.SheetWidth * 4)))));
+            }
+
             _dots = Keep(DynamicBuffer(MaxDots * sizeof(Dot), BindFlags.VertexBuffer));
             _frameConstants = Keep(DynamicBuffer(sizeof(FrameConstants), BindFlags.ConstantBuffer));
             _laneConstants = Keep(DynamicBuffer(sizeof(LaneConstants), BindFlags.ConstantBuffer));
@@ -115,6 +137,9 @@ public sealed unsafe class Renderer : IDisposable
         Span<int> start = stackalloc int[SnowScene.LaneCount + 1];
         UploadDots(scene, start);
         UploadSurfaces(scene);
+        // Two places per hill: behind the snow a cat stands in, and on the slope that faces us.
+        Span<int> firstCat = stackalloc int[2 * SnowScene.LaneCount + 1];
+        UploadCats(scene, firstCat);
 
         _context.ClearRenderTargetView(_targetView, Background);
         _context.OMSetRenderTargets(_targetView);
@@ -127,17 +152,20 @@ public sealed unsafe class Renderer : IDisposable
         _context.VSSetConstantBuffer(1, _laneConstants);
         _context.PSSetConstantBuffer(1, _laneConstants);
         _context.PSSetShaderResource(0, _surfacesView);
-        _context.IASetVertexBuffer(0, _dots, (uint)sizeof(Dot));
+        _context.PSSetShaderResource(1, _catSheet);
 
         // Far to near: each hill hides the flakes behind it, and its own flakes lie and fall in front.
         for (var lane = 0; lane < SnowScene.LaneCount; lane++)
         {
+            DrawCats(firstCat[2 * lane], firstCat[2 * lane + 1]);
             DrawLane(scene.Lanes[lane], lane);
 
+            _context.IASetVertexBuffer(0, _dots, (uint)sizeof(Dot));
             _context.IASetInputLayout(_dotLayout);
             _context.VSSetShader(_dotVertexShader);
             _context.PSSetShader(_dotPixelShader);
             _context.DrawInstanced(4, (uint)(start[lane + 1] - start[lane]), 0, (uint)start[lane]);
+            DrawCats(firstCat[2 * lane + 1], firstCat[2 * lane + 2]);
         }
     }
 
@@ -181,6 +209,35 @@ public sealed unsafe class Renderer : IDisposable
         _context.VSSetShader(_laneVertexShader);
         _context.PSSetShader(_lanePixelShader);
         _context.Draw(4, 0);
+    }
+
+    private void DrawCats(int from, int to)
+    {
+        if (from == to)
+            return;
+        _context.IASetVertexBuffer(0, _cats, (uint)sizeof(Sprite));
+        _context.IASetInputLayout(_catLayout);
+        _context.VSSetShader(_catVertexShader);
+        _context.PSSetShader(_catPixelShader);
+        _context.DrawInstanced(4, (uint)(to - from), 0, (uint)from);
+    }
+
+    private void UploadCats(SnowScene scene, Span<int> first)
+    {
+        var map = _context.Map(_cats, 0, MapMode.WriteDiscard);
+        var target = new Span<Sprite>((void*)map.DataPointer, MaxCats);
+        var count = 0;
+        for (var place = 0; place < 2 * SnowScene.LaneCount; place++)
+        {
+            first[place] = count;
+            foreach (var cat in scene.Cats)
+            {
+                if (cat.LaneIndex == place / 2 && cat.IsInFront == (place % 2 == 1) && count < MaxCats)
+                    target[count++] = cat.ToSprite();
+            }
+        }
+        first[^1] = count;
+        _context.Unmap(_cats, 0);
     }
 
     private void UploadDots(SnowScene scene, Span<int> start)
