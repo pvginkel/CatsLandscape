@@ -69,7 +69,6 @@ How it would look:
 - Far lanes are smaller and dimmer. Snow also falls at different depths, so near flakes are larger and faster.
 - Cats stay on their hill. To get to another one they walk out of the picture and in again.
 - Pixel art only looks clean at whole-number sizes, so each lane has a fixed one. At 4K, a 20×14 pixel cat is drawn at 8×, 6×, 5× and 4×, which makes it 160 pixels wide up close and 80 far away.
-- Not built: two or three props, such as a tree stump, a fence and a log, collect snow and give the cats something to jump on.
 - The nearest ground line sits above the taskbar, so nothing plays out behind it.
 
 ## 2. The cats
@@ -101,7 +100,7 @@ There are six cats, and usually three or four of them are in the picture. On ave
 
 **Characters:** each cat has its own mix of playful, lazy, curious and grumpy. Ginger is the average one, the kitten with the big ears plays most and the white one sleeps most.
 
-**Pace:** quiet most of the time, with bursts of play. A "liveliness" setting in the tray menu is possible later.
+**Pace:** quiet most of the time, with bursts of play.
 
 ### Where to adjust it
 
@@ -224,7 +223,6 @@ The tray menu:
 - pause
 - start with Windows
 - exit
-- later: number of cats, and liveliness
 
 ### Performance
 
@@ -248,7 +246,7 @@ Each step ends with something you can look at.
 1. **Desktop layer** (built): a dark window behind the icons on the right monitor, with the tray menu. Check that icons still work and that it survives an Explorer restart.
 2. **Snow** (built): falling, airflow, piling up, shifting, dragging the mouse through it, kept between runs.
 3. **One cat** (built): walks, sits, rolls, shakes off snow, reacts to the mouse.
-4. **More cats** (built, without props): six cats with their own character, that chase and surprise each other.
+4. **More cats** (built): six cats with their own character, that chase and surprise each other.
 5. **Snowballs and the snowman** (built).
 6. **Test round:** one thorough round of tests over everything, instead of long tests after every step. Then the fine tuning from the "Maybe" list.
 
@@ -257,9 +255,9 @@ Each step ends with something you can look at.
 Ideas for the fine tuning once everything else is done.
 
 - **Snow shifts a little under a walking cat:** as a cat walks over the snow, the flakes under its paws move slightly.
-- **Falling snow behaves less like a fluid:** a cursor that moves through the falling snow now pushes it up a lot, like particles in a liquid. It should look like light snow in air. The cursor has half the strength now, which may be enough.
 - **Snow lands on a snowball like it does on a cat:** a flake that lands on a ball is now swapped for one at the bottom, which goes into the snow under it. So falling snow slowly lifts the ball. It should land and stay on top of it instead.
 - **Snow also lands on a walking cat:** a flake that comes down where a cat is standing still, sitting or lying lands on it, but it falls right through one that walks. It should land on that one too.
+- **The cats stand slightly higher:** their paws touch the snowflakes now, and they shouldn't. Draw the cats 2 pixels higher to start with. These are real pixels of the screen, not the larger ones that the cats are drawn in. It may become 3.
 
 ## For the test round
 
@@ -294,12 +292,6 @@ Known points to check or fix in step 6.
 - The snowman over many runs: how long it takes, how often they give up, and whether a cat ever gets stuck.
 - A mouse that hangs still for 20 minutes while they are building, and a mouse that comes while a cat brings the hat. Is a dropped hat picked up, or do two appear?
 - A restart in every phase of the building, and whether the next snowman comes 30 to 60 minutes later.
-
-## 6. Still open
-
-1. **Cat look:** are you happy with small pixel cats, or do you want something smoother? Smoother means drawing our own.
-2. **Your own cats:** should any of them look like real cats you know? Recolouring a sprite is easy.
-3. **Earlier work:** if you already have a walking cat you like, we could use that.
 
 ## What has and hasn't been checked
 
