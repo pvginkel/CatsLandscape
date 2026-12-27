@@ -51,10 +51,22 @@ public sealed partial class CatMind
     private float _sleepUntil;
 
     /// <summary>The one it plays with, as long as both of them do.</summary>
-    private CatMind? Friend => _game is { } game ? Neighbours.FirstOrDefault(p => p._game == game) : null;
-    private bool IsInHeap => _against != null || Neighbours.Any(p => p._against == this);
+    private CatMind? Friend => _game == null ? null : FindNeighbour(static (other, me) => other._game == me._game);
+    private bool IsInHeap => _against != null || FindNeighbour(static (other, me) => other._against == me) != null;
     /// <summary>Whether snow that slides off it can end up behind it, because another cat lies right next to it.</summary>
     public bool IsHeaped => _cat.IsResting && IsInHeap;
+
+    /// <summary>The first of the <see cref="Neighbours"/> that fits. For what is asked at every step, because it needs no memory.</summary>
+    private CatMind? FindNeighbour(Func<CatMind, CatMind, bool> fits)
+    {
+        for (var i = 0; i < _scene.Cats.Count; i++)
+        {
+            var other = _scene.Cats[i].Mind;
+            if (other != this && !other._cat.IsAway && other._cat.LaneIndex == _cat.LaneIndex && fits(other, this))
+                return other;
+        }
+        return null;
+    }
 
     private bool IsHeapedWith(CatMind other) => _against == other || other._against == this;
     private float GetGap(CatMind other) => MathF.Abs(other._cat.Position.X - _cat.Position.X) / _cat.Pixel;

@@ -267,7 +267,8 @@ Known points to check or fix in step 6.
 - A cat sometimes flips between standing and walking within a fraction of a second.
 - When the snow shifts under a cat at the cursor, it forgets the cursor and may sit down right there.
 - After a long pile, the nearest hill can get about 10 layers deep on average, with peaks around 12.
-- A single step of the simulation sometimes takes up to 40 ms, which could show as a stutter.
+- Stutters: the slow steps are gone in measurements. Look at the first minute after a start, the first snowball and the first snowman on the real desktop.
+- Saving the snow every three minutes takes 2 to 10 ms while the picture waits. A slow disk could make that visible.
 - A cat looks stretched when it climbs a steep heap.
 - Two checks for a single cat are just too tight and fail on about one run in eight.
 - Repeat all snow checks with six cats: no lost flakes, nothing moves up by itself, 5 to 10 layers on every hill.
@@ -283,7 +284,6 @@ Known points to check or fix in step 6.
 - After a cat jumps on the snowman, the snow that lands lifts the cat too quickly, most of all on the farthest hill.
 - The snowman in heavy snow for an hour, next to a cat's pile, and with a shift or a restart while a ball is being lifted.
 - How long a snowman stands with six cats around, and whether it gets in the way of their games.
-- The number of dots with heavy snow and all balls: 27,668 of at most 32,768 at normal snowfall.
 - All six cats are in the picture at once a bit more often than planned (20% of the time instead of 15%), in one test run.
 - The look on a screen smaller than 4K, and whether the hills are wide enough there to build a snowman.
 - The snowman over many runs: how long it takes, how often they give up, and whether a cat ever gets stuck.

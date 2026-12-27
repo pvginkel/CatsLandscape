@@ -49,6 +49,9 @@ public sealed class SnowScene
     private readonly List<Flake>[] _flakes = new List<Flake>[LaneCount];
     private readonly List<Cat> _cats = [];
     private readonly float[] _spawnDebt = new float[LaneCount];
+    // Kept per lane, because making them again for every step costs memory all day.
+    private readonly Func<Vector2, int, int, bool>[] _tryCatch;
+    private readonly Func<Vector2, int, Dot>[] _toDot;
     private float _time;
 
     private Vector2? _mouse;
@@ -69,6 +72,8 @@ public sealed class SnowScene
         _random = seed is { } value ? new Random(value) : new Random();
         _wind = new WindField(width, height, 32 * _scale);
         Snowfall = snowfall;
+        _tryCatch = [.. Enumerable.Range(0, LaneCount).Select(MakeTryCatch)];
+        _toDot = [.. Enumerable.Range(0, LaneCount).Select(MakeToDot)];
 
         Lanes = new Lane[LaneCount];
         for (var i = 0; i < LaneCount; i++)
@@ -108,7 +113,18 @@ public sealed class SnowScene
     public IReadOnlyList<Cat> Cats => _cats;
     public CatGroup Group { get; }
     /// <summary>There is never more than one, also counting one that isn't finished.</summary>
-    public Snowman? Snowman => Lanes.Select(p => p.Balls.Snowman).FirstOrDefault(p => p != null);
+    public Snowman? Snowman
+    {
+        get
+        {
+            foreach (var lane in Lanes)
+            {
+                if (lane.Balls.Snowman is { } snowman)
+                    return snowman;
+            }
+            return null;
+        }
+    }
 
     /// <summary>Where the mouse is, or null while it is not over the bare desktop.</summary>
     public Vector2? Mouse => _mouse;
@@ -136,8 +152,7 @@ public sealed class SnowScene
         {
             AddFlakes(i, dt);
             MoveFlakes(i, dt);
-            var lane = i;
-            Lanes[i].Flying.Update(dt, (position, size, side) => IsCaught(lane, position, size, side, true));
+            Lanes[i].Flying.Update(dt, _tryCatch[i]);
             Lanes[i].Snow.Update(dt);
             Lanes[i].Balls.Update(dt);
             foreach (var hat in Lanes[i].Hats)
@@ -148,6 +163,9 @@ public sealed class SnowScene
         foreach (var cat in _cats)
             cat.Update(dt);
     }
+
+    private Func<Vector2, int, int, bool> MakeTryCatch(int lane) => (position, size, side) => IsCaught(lane, position, size, side, true);
+    private Func<Vector2, int, Dot> MakeToDot(int lane) => (position, size) => ToDot(lane, position, size);
 
     /// <param name="onlyResting">Whether cats that just stand there let it pass.</param>
     private bool IsCaught(int lane, Vector2 position, int size, int side = 0, bool onlyResting = false)
@@ -186,8 +204,8 @@ public sealed class SnowScene
                 target[count++] = FadeOut(dot, cover);
             }
         }
-        count += Lanes[lane].Snow.WriteDots(target[count..], (position, size) => ToDot(lane, position, size));
-        return count + Lanes[lane].Balls.WriteDots(target[count..], (position, size) => ToDot(lane, position, size));
+        count += Lanes[lane].Snow.WriteDots(target[count..], _toDot[lane]);
+        return count + Lanes[lane].Balls.WriteDots(target[count..], _toDot[lane]);
     }
 
     /// <summary>Writes the drawings that aren't cats, those behind the cats of a lane or those in front of them, and returns how many there are.</summary>
@@ -212,16 +230,30 @@ public sealed class SnowScene
                 break;
             target[count++] = ToDot(lane, flake.Position, flake.Size);
         }
-        count += Lanes[lane].Flying.WriteDots(target[count..], (position, size) => ToDot(lane, position, size));
+        count += Lanes[lane].Flying.WriteDots(target[count..], _toDot[lane]);
         for (var i = 0; i < _cats.Count; i++)
         {
-            // The snow on a cat is behind the cats that are drawn after it.
-            var next = i + 1;
             if (_cats[i].LaneIndex == lane)
-                count += _cats[i].WriteDots(target[count..], (position, size) =>
-                    _cats.FindIndex(next, p => p.LaneIndex == lane && p.Hides(position)) < 0 ? ToDot(lane, position, size) : default);
+                count += WriteDotsOnCat(i, target[count..]);
         }
         return count;
+    }
+
+    private int WriteDotsOnCat(int index, Span<Dot> target)
+    {
+        var lane = _cats[index].LaneIndex;
+        return _cats[index].WriteDots(target, (position, size) => IsHidden(position) ? default : ToDot(lane, position, size));
+
+        // The snow on a cat is behind the cats that are drawn after it.
+        bool IsHidden(Vector2 position)
+        {
+            for (var i = index + 1; i < _cats.Count; i++)
+            {
+                if (_cats[i].LaneIndex == lane && _cats[i].Hides(position))
+                    return true;
+            }
+            return false;
+        }
     }
 
     private Dot ToDot(int lane, Vector2 position, int size) =>

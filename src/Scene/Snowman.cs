@@ -194,12 +194,38 @@ public sealed class Snowman
     {
         var start = ball.Position - Base.Position;
         var side = start.X < 0 ? -1 : 1;
-        var circles = _balls.Select((p, i) => (GetOffset(i, p).Y, Radius: p.Radius + ball.Radius - Sunk[i + 1] * _lane.PixelSize)).ToArray();
-        var points = circles.SelectMany(p => Enumerable.Range(-20, 50).Select(q => MathF.SinCos(q * MathF.PI / 60))
-            .Select(q => new Vector2(side * q.Cos * p.Radius, p.Y - q.Sin * p.Radius)));
+        // Plain loops, because LINQ with numbers can't be compiled early and made this step a slow one.
+        var way = new List<Vector2> { start };
+        for (var i = 0; i < _balls.Count; i++)
+        {
+            for (var angle = -20; angle < 30; angle++)
+            {
+                var (sin, cos) = MathF.SinCos(angle * MathF.PI / 60);
+                var point = new Vector2(side * cos * GetRadius(i), GetY(i) - sin * GetRadius(i));
+                if (point.Y >= start.Y || IsInside(point))
+                    continue;
+                // From the bottom up.
+                var place = way.Count;
+                while (way[place - 1].Y < point.Y)
+                    place--;
+                way.Insert(place, point);
+            }
+        }
+        way.Add(GetOffset(_balls.Count, ball));
+        return [.. way];
+
+        float GetY(int number) => GetOffset(number, _balls[number]).Y;
+        float GetRadius(int number) => _balls[number].Radius + ball.Radius - Sunk[number + 1] * _lane.PixelSize;
         // What is inside another circle isn't part of the outline.
-        return [start, .. points.Where(p => p.Y < start.Y && circles.All(q => Vector2.Distance(p, new Vector2(0, q.Y)) > q.Radius - 0.1f)).OrderByDescending(p => p.Y),
-            GetOffset(_balls.Count, ball)];
+        bool IsInside(Vector2 point)
+        {
+            for (var i = 0; i < _balls.Count; i++)
+            {
+                if (Vector2.Distance(point, new Vector2(0, GetY(i))) <= GetRadius(i) - 0.1f)
+                    return true;
+            }
+            return false;
+        }
     }
 
     private Vector2 GetPlaceOnWay(float progress)

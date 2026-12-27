@@ -62,9 +62,26 @@ public sealed partial class CatMind
         // Where it can go on for longest. For an old ball, from there.
         _ball = ball;
         var (left, right) = _cat.GetWalkingRoom();
-        var starts = ball != null ? [ball.Position.X] : !_scene.MayMakeBall(_cat.Lane) ? [] : Enumerable.Range(0, 6).Select(p => p == 0 ? _cat.Position.X : PickPlace(30, 160)).Where(p => p > left && p < right && IsFree(p)).ToList();
-        var ways = starts.SelectMany(p => new[] { (Start: p, Side: 1), (Start: p, Side: -1) }).Select(p => (p.Start, p.Side, Length: MeasureWay(p.Start, p.Side))).ToList();
-        if (ways.Count == 0 || ways.MaxBy(p => p.Length) is not { Length: > 70 } way)
+        // Plain loops, because LINQ with numbers can't be compiled early and made this step a slow one.
+        var starts = new List<float>();
+        if (ball != null)
+            starts.Add(ball.Position.X);
+        for (var i = 0; i < 6 && ball == null && _scene.MayMakeBall(_cat.Lane); i++)
+        {
+            var place = i == 0 ? _cat.Position.X : PickPlace(30, 160);
+            if (place > left && place < right && IsFree(place))
+                starts.Add(place);
+        }
+        var way = (Start: 0f, Side: 0, Length: 70f);
+        foreach (var start in starts)
+        {
+            for (var direction = 1; direction >= -1; direction -= 2)
+            {
+                if (MeasureWay(start, direction) is var length && length > way.Length)
+                    way = (start, direction, length);
+            }
+        }
+        if (way.Side == 0)
         {
             // No room. That doesn't count as a game.
             if (isNew)

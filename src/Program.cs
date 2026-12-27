@@ -24,6 +24,7 @@ internal static class Program
         if (!isFirst)
             return;
 
+        new Thread(EarlyCompiler.Run) { IsBackground = true }.Start();
         using var app = new TrayApp();
         Application.Run(app);
     }

@@ -15,7 +15,8 @@ namespace SnowLandscape.Render;
 /// <summary>Draws a scene with Direct3D 11, either into a window or into a bitmap.</summary>
 public sealed unsafe class Renderer : IDisposable
 {
-    private const int MaxDots = 32768;
+    // In heavy snowfall a 4K screen needs up to 31,000 and a very wide one 55,000. What doesn't fit is left out, on the nearest hill first.
+    private const int MaxDots = 65536;
     private const int MaxCats = 64;
     private const int StatusOccluded = 0x087A0001;
     private static readonly Color4 Background = new(0.094f, 0.094f, 0.098f, 1f);

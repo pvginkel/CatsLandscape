@@ -435,7 +435,14 @@ public sealed class Cat
     private int GetBack(int column) => Math.Max(CatArt.GetHeight(_look, Move, Frame, 2 * column), CatArt.GetHeight(_look, Move, Frame, 2 * column + 1));
 
     private bool HasBack(int column) => GetBack(column) >= 3;
-    private int CountOnBack(int column) => _onBack.Count(p => p.Column == column);
+
+    private int CountOnBack(int column)
+    {
+        var count = 0;
+        foreach (var flake in _onBack)
+            count += flake.Column == column ? 1 : 0;
+        return count;
+    }
 
     /// <summary>The column of the drawing at this X on the screen.</summary>
     private int GetBackColumn(float x) => (int)MathF.Floor(((x - Position.X) / Pixel * Facing + CatArt.Width / 2) / 2);
