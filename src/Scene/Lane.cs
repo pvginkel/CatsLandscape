@@ -7,6 +7,9 @@ public sealed class Lane
 {
     // Columns past both edges of the screen, where flakes come and go unseen.
     private const int HiddenColumns = 2;
+    // Old snow gets finer from the top of a hill down, per pixel of a 4K screen. That is what sets
+    // the foot of a hill apart from the top of the one in front of it. At 0 it is the same everywhere.
+    private const float FinerWithDepth = 0.04f;
 
     private readonly float _scale;
 
@@ -42,7 +45,9 @@ public sealed class Lane
         }
         Level = level - swell;
         Snow = new SnowPack(Left, groundBottom, Spacing, ground, _scale, random);
-        OldSnow = Enumerable.Range(0, columns).Select(p => GetOldSnow(p, ground[p], groundBottom)).ToArray();
+        // The same hill gets the same flakes again after a restart.
+        var sizes = new Random(BitConverter.SingleToInt32Bits(shape));
+        OldSnow = Enumerable.Range(0, columns).Select(p => GetOldSnow(p, ground[p], groundBottom, sizes)).ToArray();
     }
 
     /// <summary>0 for the farthest lane, 1 for the nearest.</summary>
@@ -67,14 +72,14 @@ public sealed class Lane
     public Dot ToDot(Vector2 position, int size) =>
         new(position.X, position.Y, Mix(1.35f, 3.0f) * FlakeSize.GetRadius(size) * _scale, Mix(0.5f, 0.95f));
 
-    private Dot[] GetOldSnow(int column, float ground, float bottom)
+    /// <summary>Looks the same as the snow that fell, so that a hill is one whole.</summary>
+    private Dot[] GetOldSnow(int column, float ground, float bottom, Random random)
     {
         var dots = new Dot[Math.Max(0, (int)MathF.Ceiling((bottom - ground) / Spacing))];
         for (var i = 0; i < dots.Length; i++)
         {
-            // Small flakes, dimmer with depth, so that the real snow on top stands out.
-            var dot = ToDot(new Vector2(Left + (column + 0.5f) * Spacing, bottom - (dots.Length - i - 0.5f) * Spacing), FlakeSize.Smallest);
-            dots[i] = dot with { Opacity = dot.Opacity * (0.07f + 0.5f * MathF.Exp(-(i + 1) * Spacing / (90 * _scale))) };
+            var y = bottom - (dots.Length - i - 0.5f) * Spacing;
+            dots[i] = ToDot(new Vector2(Left + (column + 0.5f) * Spacing, y), FlakeSize.Pick(random, FinerWithDepth * i * Spacing / _scale));
         }
         return dots;
     }
