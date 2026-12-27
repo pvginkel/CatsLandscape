@@ -15,6 +15,8 @@ public sealed class SnowmanPlan
     // From the edge of the picture to the snowman.
     private const int Aside = 95;
     private const int MostFailures = 10;
+    // After so many balls that sank away because they got stuck, they don't make another one.
+    private const int MostStuck = 10;
     // Seconds without any progress: while somebody is at work, and in all.
     private const float LongestStandstill = 7 * 60;
     private const float LongestBreak = 30 * 60;
@@ -43,6 +45,7 @@ public sealed class SnowmanPlan
     // The one that they gave up.
     private Snowman? _refused;
     private Snowball? _stuck;
+    private int _stuckCount;
 
     private int _failures;
     private int _most;
@@ -101,10 +104,30 @@ public sealed class SnowmanPlan
         {
             ball.KeepSeconds = 0;
             _balls[number] = null;
+            // The next one is a new start. But not for ever, or they would never give up.
+            if (++_stuckCount == MostStuck)
+            {
+                GiveUp();
+                return;
+            }
             _most = 0;
         }
         _stuck = _balls[number];
         Fail();
+    }
+
+    /// <summary>Balls push each other along, so another one that lies between two places would stay in the way. It sinks away.</summary>
+    /// <param name="ball">The one that they need there.</param>
+    public void ClearWay(Snowball ball, float from, float to)
+    {
+        foreach (var other in _scene.Lanes[Hill!.Value].Balls.All)
+        {
+            if (other == ball || other.Snowman != null || other.Position.X + other.Radius < MathF.Min(from, to) || other.Position.X - other.Radius > MathF.Max(from, to))
+                continue;
+            other.KeepSeconds = 0;
+            if (Array.IndexOf(_balls, other) is var number && number >= 0)
+                _balls[number] = null;
+        }
     }
 
     /// <summary>Whether a ball is large enough.</summary>
@@ -153,7 +176,7 @@ public sealed class SnowmanPlan
         _builders.Clear();
         _lookedAtIt.Clear();
         Array.Clear(_balls);
-        (_failures, _most, _standstill, _lastProgress, _nextWorker, _finishedAt) = (0, 0, 0, _now, _now, float.MaxValue);
+        (_failures, _stuckCount, _most, _standstill, _lastProgress, _nextWorker, _finishedAt) = (0, 0, 0, 0, _now, _now, float.MaxValue);
         Stands = PickStands();
         SortBalls(_scene.Lanes[hill]);
         _duration = Between(12, 17) * 60;

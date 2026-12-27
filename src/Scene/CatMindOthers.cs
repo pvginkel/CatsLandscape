@@ -209,8 +209,9 @@ public sealed partial class CatMind
 
     private bool HasToYield()
     {
-        // Somebody rolled a ball to where it sits or lies.
-        if (IsStaying && _urgency == Urgency.None && _cat.Lane.Balls.All.Any(p => !IsMine(p) && MathF.Abs(p.Position.X - _cat.Position.X) < p.Radius + 5 * _cat.Pixel))
+        // Somebody rolled a ball to where it sits or lies. While it lifts one, another one can lie right behind that, and
+        // it would never get anywhere if it went away for it every time.
+        if (IsStaying && _urgency == Urgency.None && _job != Job.Lift && _cat.Lane.Balls.All.Any(p => !IsMine(p) && MathF.Abs(p.Position.X - _cat.Position.X) < p.Radius + 5 * _cat.Pixel))
             return true;
         var friend = Friend;
         // Between equals it is always the same one.

@@ -27,6 +27,8 @@ public sealed class Cat
     // How often the top flake of a column moves to the next one when a paw comes down on it, and how fast, in cat pixels per second.
     private const float PawChance = 0.25f;
     private const float PushSpeed = 25;
+    // While it stands still, in cat pixels per second.
+    private const float FastestRise = 15;
 
     /// <summary>A flake that found no room on its back and slides off.</summary>
     private struct Slipping
@@ -250,7 +252,11 @@ public sealed class Cat
         var (y, slope) = GetGround(x);
         // It keeps up with the ground when that goes by fast, or is suddenly a lot lower.
         var isFast = Speed > 60 || y - Position.Y > 4 * Pixel;
-        Position = new Vector2(x, Position.Y + (y - Position.Y) * (1 - MathF.Exp(-dt / (isFast ? 0.04f : 0.07f))));
+        var fall = (y - Position.Y) * (1 - MathF.Exp(-dt / (isFast ? 0.04f : 0.07f)));
+        // A lot of snow that lands under it at once doesn't throw it up. It works its way out of that.
+        if (Speed == 0)
+            fall = MathF.Max(fall, -FastestRise * Pixel * dt);
+        Position = new Vector2(x, Position.Y + fall);
         _wantedSlope = slope + Lean * Facing;
         if (Move is CatMove.Walk or CatMove.Run)
             _moveTime += MathF.Abs(step) / Pixel / GetStride(Speed);

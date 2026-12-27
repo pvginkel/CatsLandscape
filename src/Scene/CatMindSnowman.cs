@@ -55,7 +55,7 @@ public sealed partial class CatMind
     public bool CanGoAndBuild => !IsGone && !_cat.IsAway && _urgency == Urgency.None && this is { IsLying: false, IsInHeap: false, _game: null, _isLeaving: false, _isGoingOut: false };
     /// <summary>The mouse may have taken it to another hill.</summary>
     public bool CanStillBuildOn(int hill) => _cat.LaneIndex == hill || IsGone || _urgency == Urgency.None;
-    public bool IsBusyWith(Snowball ball) => _ball == ball || _unfinished == ball;
+    public bool IsBusyWith(Snowball ball) => _ball == ball || _unfinished == ball && _now < _unfinishedUntil;
 
     private bool IsPartner(CatMind other) => Plan.HasWorker(this) && Plan.HasWorker(other);
 
@@ -236,8 +236,13 @@ public sealed partial class CatMind
             yield return PushBall(ball, Plan.Place);
         for (var until = _now + 4; _now < until && !ball.IsAtRest;)
             yield return null;
-        if (_scene.StartSnowman(_cat.Lane, ball) == null)
-            Plan.Fail();
+        if (_scene.StartSnowman(_cat.Lane, ball) != null)
+            yield break;
+        // One that lies against it on the lower side can keep it rolling for ever.
+        var reach = ball.Radius + 2 * _cat.Pixel;
+        if (!ball.IsAtRest && Plan.Hill == _cat.LaneIndex)
+            Plan.ClearWay(ball, ball.Position.X - reach, ball.Position.X + reach);
+        Plan.Fail();
     }
 
     #endregion
@@ -255,6 +260,7 @@ public sealed partial class CatMind
         var number = snowman.Balls.Count;
         var side = ball.Position.X < snowman.Base.Position.X ? 1 : -1;
         var touching = snowman.Base.Radius + ball.Radius;
+        Plan.ClearWay(ball, ball.Position.X, snowman.Base.Position.X);
         if ((snowman.Base.Position.X - ball.Position.X) * side > touching + 18 * _cat.Pixel)
             yield return PushBall(ball, snowman.Base.Position.X - side * (touching + 14 * _cat.Pixel));
         yield return PushAgainst(snowman, ball, side);
@@ -297,10 +303,17 @@ public sealed partial class CatMind
         if (ball.Snowman != null || snowman.CanLift(ball))
             yield break;
         yield return StepTo(GetBehind(ball, side), side);
+        var stuckSince = _now;
+        var farthest = ball.Position.X;
         // At least a step.
         var least = _now + 0.2f;
         for (var until = _now + 7; _now < until && !ball.IsGone && (_now < least || !snowman.CanLift(ball));)
         {
+            if ((ball.Position.X - farthest) * side > _cat.Pixel)
+                (farthest, stuckSince) = (ball.Position.X, _now);
+            // Against something else. It doesn't walk on through that.
+            if (_now > stuckSince + 1)
+                break;
             Follow(ball, side, Creep, Stroll);
             yield return null;
         }
@@ -427,8 +440,9 @@ public sealed partial class CatMind
         _workFrom = _now + Between(6, 12);
         _isHatDone = false;
         yield return StandUp();
-        var (left, right) = _cat.GetWalkingRoom();
-        if (_cat.Lane.Hats.FirstOrDefault(p => p.IsLying && p.Position.X > left && p.Position.X < right) is { } lost)
+        // Also one that fell right at the edge of the picture, or there would be two.
+        var reach = CatArt.HatWidth / 2 * _cat.Pixel;
+        if (_cat.Lane.Hats.FirstOrDefault(p => p.IsLying && p.Position.X > -reach && p.Position.X < _scene.Width + reach) is { } lost)
         {
             var side = lost.Position.X < _cat.Position.X ? -1 : 1;
             if (MathF.Abs(lost.Position.X - _cat.Position.X) > 40 * _cat.Pixel)
