@@ -22,6 +22,8 @@ public sealed class Cat
     private const int BackColumns = CatArt.Width / 2;
     // About as fast as snow falls, in cat pixels per second.
     private const float SlipSpeed = 25;
+    // Cats are drawn this many pixels of the screen higher than they stand, so that their paws stay clear of the flakes.
+    private const int Raised = 2;
 
     /// <summary>A flake that found no room on its back and slides off.</summary>
     private struct Slipping
@@ -400,7 +402,7 @@ public sealed class Cat
     }
 
     public Sprite ToSprite() =>
-        new(MathF.Round(Position.X), MathF.Round(Position.Y), Pixel, _shownSlope, Drawing.Frame, CatArt.GetRow(_look, Drawing.Move), Facing, Lane.Mix(0.72f, 1));
+        new(MathF.Round(Position.X), MathF.Round(Position.Y) - Raised, Pixel, _shownSlope, Drawing.Frame, CatArt.GetRow(_look, Drawing.Move), Facing, Lane.Mix(0.72f, 1));
 
     public int WriteDots(Span<Dot> target, Func<Vector2, int, Dot> toDot)
     {
@@ -410,7 +412,7 @@ public sealed class Cat
         {
             if (count == target.Length)
                 break;
-            target[count++] = toDot(GetPlaceOnBack(column, layers[column]++), size);
+            target[count++] = toDot(GetPlaceOnBack(column, layers[column]++) - new Vector2(0, Raised), size);
         }
         // What slides from one cat to the next one in a heap passes behind it.
         var isHeaped = _slipping.Count > 0 && Mind.IsHeaped;
@@ -428,7 +430,7 @@ public sealed class Cat
     {
         var column = (place.X - Position.X) / Pixel;
         return MathF.Abs(column) < CatArt.Width / 2
-            && Position.Y + _shownSlope * column * Pixel - place.Y is var height && height > 0
+            && Position.Y - Raised + _shownSlope * column * Pixel - place.Y is var height && height > 0
             && height < CatArt.GetHeight(_look, Drawing.Move, Drawing.Frame, (int)MathF.Floor(column * Facing + CatArt.Width / 2)) * Pixel;
     }
 

@@ -257,7 +257,6 @@ Ideas for the fine tuning once everything else is done.
 - **Snow shifts a little under a walking cat:** as a cat walks over the snow, the flakes under its paws move slightly.
 - **Snow lands on a snowball like it does on a cat:** a flake that lands on a ball is now swapped for one at the bottom, which goes into the snow under it. So falling snow slowly lifts the ball. It should land and stay on top of it instead.
 - **Snow also lands on a walking cat:** a flake that comes down where a cat is standing still, sitting or lying lands on it, but it falls right through one that walks. It should land on that one too.
-- **The cats stand slightly higher:** their paws touch the snowflakes now, and they shouldn't. Draw the cats 2 pixels higher to start with. These are real pixels of the screen, not the larger ones that the cats are drawn in. It may become 3.
 
 ## For the test round
 
