@@ -7,9 +7,6 @@ public sealed class Lane
 {
     // Columns past both edges of the screen, where flakes come and go unseen.
     private const int HiddenColumns = 2;
-    // Old snow gets finer from the top of a hill down, per pixel of a 4K screen. That is what sets
-    // the foot of a hill apart from the top of the one in front of it. At 0 it is the same everywhere.
-    private const float FinerWithDepth = 0.04f;
 
     private readonly float _scale;
 
@@ -72,14 +69,15 @@ public sealed class Lane
     public Dot ToDot(Vector2 position, int size) =>
         new(position.X, position.Y, Mix(1.35f, 3.0f) * FlakeSize.GetRadius(size) * _scale, Mix(0.5f, 0.95f));
 
-    /// <summary>Looks the same as the snow that fell, so that a hill is one whole.</summary>
+    /// <summary>The same sizes as the snow that fell, fading to black further down the hill.</summary>
     private Dot[] GetOldSnow(int column, float ground, float bottom, Random random)
     {
         var dots = new Dot[Math.Max(0, (int)MathF.Ceiling((bottom - ground) / Spacing))];
         for (var i = 0; i < dots.Length; i++)
         {
             var y = bottom - (dots.Length - i - 0.5f) * Spacing;
-            dots[i] = ToDot(new Vector2(Left + (column + 0.5f) * Spacing, y), FlakeSize.Pick(random, FinerWithDepth * i * Spacing / _scale));
+            var dot = ToDot(new Vector2(Left + (column + 0.5f) * Spacing, y), FlakeSize.Pick(random));
+            dots[i] = dot with { Opacity = dot.Opacity * (0.07f + 0.5f * MathF.Exp(-(i + 1) * Spacing / (90 * _scale))) };
         }
         return dots;
     }

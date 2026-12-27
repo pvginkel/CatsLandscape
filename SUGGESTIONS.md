@@ -39,7 +39,7 @@ To check a change to the look without waiting for snow to pile up, let it draw a
 - Shifting snow obeys gravity: it only goes down, so valleys fill up. Part of the flakes vanishes during a shift, and never at any other moment.
 - Snow falls unevenly, so that piles form. The landscape may still be more varied than it is now, and that is the cats' job: they dig, push and pile.
 - All flakes are white, in four sizes.
-- The hills are filled with old snow below the real snow. It looks the same: white, in the same four sizes, not dimmed.
+- The hills are filled with old snow below the real snow. It comes in the same four sizes and fades to black further down.
 - The front snow lies on the bottom of the screen.
 - The snow is still there after a restart.
 - A fast mouse gives a breeze. A slow one in the snow is like a flake dragged through it: the snow closes behind it, and only going back and forth on purpose changes a pile.
@@ -109,7 +109,7 @@ The first version drew a dot pattern on the hills that rose as snow landed. The 
 - Each of the four hills starts bare and slowly gets covered. The nearest one is not a slope: its snow lies on the bottom of the screen, on top of the taskbar.
 - A flake with nothing under it falls, and it rolls off a step that is higher than one flake.
 - Snow comes down thicker in some places than in others, up to about 80 times. Those places move slowly, so new piles keep forming elsewhere.
-- **Old snow:** each hill is filled from its bare ground down to the next hill with the same white flakes, in the same four sizes. Further down there are gradually fewer large ones, which sets the foot of a hill apart from the top of the one in front of it. These flakes never move, also not for the mouse, and they are the only ones that didn't really fall. They replace the black under the hills. (In [the options we compared](hill-options.png) they were still small and dim. That made each hill look like a bright band over a grey haze.)
+- **Old snow:** flakes in the same four sizes fill each hill from its bare ground down to the next hill, fading to black further down. They never move, also not for the mouse, and they are the only flakes that didn't really fall. This replaces the black under the hills ([the options we compared](hill-options.png), where the old snow was still all one size).
 
 ### Shifting
 
@@ -143,7 +143,7 @@ The snow on the hills is saved when the app exits, when it pauses, and every few
 - **Shifting:** the numbers at the top of `SnowPack.cs`: how steep and how heavy before a pile goes, how gentle it ends, how wide a shift is and how much vanishes.
 - **Number of sizes:** the list in `FlakeSize.cs`. Leaving one out is enough to get three.
 - **How uneven the snow falls:** `Unevenness` at the top of `SnowScene.cs`.
-- **Old snow:** `FinerWithDepth` at the top of `Lane.cs`: how quickly the large flakes disappear further down a hill. At 0 the mix is the same everywhere.
+- **Old snow:** `GetOldSnow` in `Lane.cs`, including how fast it fades.
 - **Shape and place of the hills:** `Lane.cs`.
 
 ### Cats and the mouse

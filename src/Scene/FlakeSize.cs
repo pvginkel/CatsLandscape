@@ -9,8 +9,8 @@ public static class FlakeSize
     public static int Smallest => 0;
     public static int Largest => Radii.Length - 1;
 
-    /// <summary>Picks a size. Small flakes are more common than large ones, and even more so with a higher preference for them.</summary>
-    public static int Pick(Random random, float preference = 0) => (int)(Radii.Length * MathF.Pow(random.NextSingle(), 1.5f + preference));
+    /// <summary>Picks a size. Small flakes are more common than large ones.</summary>
+    public static int Pick(Random random) => (int)(Radii.Length * MathF.Pow(random.NextSingle(), 1.5f));
 
     public static float GetRadius(int size) => Radii[size];
 }
