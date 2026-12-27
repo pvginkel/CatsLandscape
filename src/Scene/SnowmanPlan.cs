@@ -33,7 +33,9 @@ public sealed class SnowmanPlan
     // From the bottom up.
     private readonly Snowball?[] _balls = new Snowball?[MostFlakes.Length];
 
-    private float _now;
+    // A float would stop counting after a few days.
+    private double _clock;
+    private float _now => (float)_clock;
     private float _next;
     private float _look;
     private readonly float _resume;
@@ -117,7 +119,7 @@ public sealed class SnowmanPlan
 
     public void Update(float dt)
     {
-        _now += dt;
+        _clock += dt;
         var snowman = _scene.Snowman;
         // One that was finished isn't built again while it falls apart or sinks away.
         if (snowman is { IsFinished: true })

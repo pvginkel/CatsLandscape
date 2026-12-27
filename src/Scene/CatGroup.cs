@@ -13,7 +13,9 @@ public sealed class CatGroup
     private readonly Random _random;
     // Until when each of them stays, or stays away.
     private readonly Dictionary<Cat, float> _until = [];
-    private float _now;
+    // A float would stop counting after a few days.
+    private double _clock;
+    private float _now => (float)_clock;
     private float _nextArrival;
     private float _untilFollowers;
     private float _nextBall;
@@ -47,7 +49,7 @@ public sealed class CatGroup
 
     public void Update(float dt, float mouseRest)
     {
-        _now += dt;
+        _clock += dt;
         Plan.Update(dt);
         _untilFollowers -= dt;
         if (mouseRest > 0 && _untilFollowers > 0)

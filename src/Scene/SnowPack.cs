@@ -108,7 +108,9 @@ public sealed class SnowPack
     private readonly int[] _floorSum;
     private readonly float[] _firmnessSum;
     private float _untilNextCheck;
-    private float _time;
+    // A float would stop counting after a few days.
+    private double _clock;
+    private float _time => (float)_clock;
 
     private Vector2 _touch;
     private float _touchRadius;
@@ -173,7 +175,7 @@ public sealed class SnowPack
 
     public void Update(float dt)
     {
-        _time += dt;
+        _clock += dt;
         for (var i = _awake.Count - 1; i >= 0; i--)
         {
             var id = _awake[i];
@@ -723,6 +725,16 @@ public sealed class SnowPack
                 continue;
             _strength[column] = strength;
             _calmUntil[column] = calmUntil;
+        }
+
+        // What stays standing beside it can roll down now.
+        for (var column = Math.Max(1, from - 1); column <= Math.Min(Columns - 2, to + 1); column++)
+        {
+            for (var row = Math.Min(_top[column - 1], _top[column + 1]); row < _top[column]; row++)
+            {
+                if (_cells[Cell(column, row)] is var id && id != 0)
+                    Wake(id - 1);
+            }
         }
     }
 

@@ -48,7 +48,9 @@ public sealed class SnowScene
     // Kept per lane, because making them again for every step costs memory all day.
     private readonly Func<Vector2, int, int, bool>[] _tryCatch;
     private readonly Func<Vector2, int, Dot>[] _toDot;
-    private float _time;
+    // A float would stop counting after a few days.
+    private double _clock;
+    private float _time => (float)_clock;
 
     private Vector2? _mouse;
     private Vector2 _mouseVelocity;
@@ -91,7 +93,8 @@ public sealed class SnowScene
             for (var j = 0; j < TargetCount(i); j++)
             {
                 var flake = NewFlake(lane);
-                flake.Position.Y = _random.NextSingle() * lane.Level;
+                // The snow can be higher than the hill was meant to be.
+                flake.Position.Y = _random.NextSingle() * MathF.Min(lane.Level, lane.Snow.GetCover(flake.Position.X));
                 _flakes[i].Add(flake);
             }
         }
@@ -140,7 +143,7 @@ public sealed class SnowScene
     /// <param name="mouse">The mouse position in the scene, or null while it is not over the bare desktop.</param>
     public void Update(float dt, Vector2? mouse)
     {
-        _time += dt;
+        _clock += dt;
         MoveMouse(dt, mouse);
         _wind.Update(dt);
 

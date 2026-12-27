@@ -44,7 +44,9 @@ public sealed partial class CatMind
     private readonly Stack<IEnumerator<object?>> _doing = new();
     private Urgency _urgency;
     private Func<IEnumerator<object?>>? _last;
-    private float _now;
+    // A float would stop counting after a few days.
+    private double _clock;
+    private float _now => (float)_clock;
     private float _frame;
     private float _energy = 0.8f;
     private float _playFrom = 30;
@@ -91,7 +93,7 @@ public sealed partial class CatMind
 
     public void Update(float dt)
     {
-        _now += dt;
+        _clock += dt;
         _frame = dt;
         _energy = Math.Clamp(_energy + dt * _cat.Move switch
         {
