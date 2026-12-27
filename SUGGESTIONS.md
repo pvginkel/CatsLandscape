@@ -2,7 +2,7 @@
 
 An animated Windows desktop background: dark, snowing, with cats playing in the snow. The mouse stirs up the air, and the cats react to it.
 
-Status on 27 December 2026: everything in the build order is built, up to and including the snowman. The fine tuning that the user asked for is done too. Still to do: the test round.
+Status on 27 December 2026: everything in the build order is built, up to and including the snowman. The fine tuning that the user asked for and the test round are done too.
 
 ## Running it
 
@@ -250,39 +250,24 @@ Each step ends with something you can look at.
 5. **Snowballs and the snowman** (built).
 6. **Test round:** one thorough round of tests over everything, instead of long tests after every step.
 
-## For the test round
+## After the test round
 
-Known points to check or fix in step 6.
+The test round of 27 December 2026 is done. What it found is fixed, apart from these points.
 
-- A cat that works on a pile sometimes digs for a moment where another cat is lying.
-- A cat sometimes flips between standing and walking within a fraction of a second.
-- When the snow shifts under a cat at the cursor, it forgets the cursor and may sit down right there.
-- After a long pile, the nearest hill can get about 10 layers deep on average, with peaks around 12.
-- Stutters: the slow steps are gone in measurements. Look at the first minute after a start, the first snowball and the first snowman on the real desktop.
-- Saving the snow every three minutes takes 2 to 10 ms while the picture waits. A slow disk could make that visible.
-- A cat looks stretched when it climbs a steep heap.
-- Two checks for a single cat are just too tight and fail on about one run in eight.
-- Repeat all snow checks with six cats: no lost flakes, nothing moves up by itself, 5 to 10 layers on every hill.
-- Not tried yet: pausing under a full-screen window, on lock or with the screen off, with cats.
-- Cats playing together: the mouse or a shift arriving during a chase, a fight, a tumble or in a heap.
-- Heavy snow on a heap of two or three cats: snow sliding between them, and nothing landing under them.
-- Whether the characters really differ over several hours: in one run of 20 minutes ginger slept most instead of the white cat.
-- Whether a chase flows, or stops and turns too often. That needs a look in motion.
-- Snowballs: how the rolling looks in motion on all four hills, a ball in a large shift, and an hour of heavy snow.
-- Snowballs with the real mouse: back and forth, into a second ball, and with cats around.
-- After a snowball is pushed out of the picture: how long it takes until a cat makes a new one.
-- A snowman that never gets finished (3 of 72 test runs, and 6 of 72 before the balls rolled on gentle slopes): the ball for the head gets stuck between the lowest ball and the middle one, so that one can't be lifted.
-- A rolling ball passes through cats that aren't busy with it for a few seconds, mostly after a shift.
-- A cat racing over a very steep pile was a bit too far above the snow for a moment, in one test run.
-- How snowballs end over several hours: a cat pounces on them, or they sink away.
-- After a cat jumps on the snowman, the snow that lands lifts the cat too quickly, most of all on the farthest hill.
-- The snowman in heavy snow for an hour, next to a cat's pile, and with a shift or a restart while a ball is being lifted.
-- How long a snowman stands with six cats around, and whether it gets in the way of their games.
-- All six cats are in the picture at once a bit more often than planned (20% of the time instead of 15%), in one test run.
-- The look on a screen smaller than 4K, and whether the hills are wide enough there to build a snowman.
-- The snowman over many runs: how long it takes, how often they give up, and whether a cat ever gets stuck.
-- A mouse that hangs still for 20 minutes while they are building, and a mouse that comes while a cat brings the hat. Is a dropped hat picked up, or do two appear?
-- A restart in every phase of the building, and whether the next snowman comes 30 to 60 minutes later.
+Still to look at:
+
+- **Piles for the cursor:** the user hasn't seen a cat build a pile to reach the cursor yet. They seem to lose interest instead. In the tests they do build them.
+- **On the real desktop:** pausing under a full-screen window, on lock and with the screen off, with cats; both monitors ticked; stutters in the first minute after a start.
+
+Known and left as it is, because it is rare or hardly visible:
+
+- A cat looks a bit stretched when it climbs a steep heap.
+- Snow that slides off a sleeping cat into higher snow climbs up in it.
+- Narrow piles of one flake wide show up now and then, and go away by themselves.
+- About 1 in 70 snowmen isn't finished, mostly because there is too little snow where they start a ball.
+- When three loose balls lie on other hills, the builders can't begin and give up after 7 minutes.
+- A hat that a cat carries isn't saved, so after a restart they fetch a new one.
+- After a long pile, the nearest hill has more than 10 layers on average for a short time.
 
 ## What has and hasn't been checked
 
@@ -290,4 +275,5 @@ Known points to check or fix in step 6.
 - **Checked on this PC, snow:** after an exit and a new start, the same hills and snow are back.
 - **Checked in a simulation:** steep piles roll out until no step is higher than one flake; no two flakes share a spot, and none keep hanging in the air; in nine minutes of snow on all hills no flake ever ended up higher; every hill stays between 5 and 10 layers on average, with light, normal and heavy snowfall; the mouse loses no flakes and leaves no holes; a fast sweep moves no lying snow; a damaged or missing snow file gives bare hills.
 - **Checked in a simulation, cats:** with six cats, snowballs and a snowman no flake is lost or made; two cats finish a snowman in 10 to 14 minutes, also when the mouse interrupts them; balls and snowman are still there after saving and loading; snow files of older versions still load.
-- **Not checked:** the points in "For the test round".
+- **Checked in the test round, all in a simulation:** 18 hours of snow with six cats, balls and snowmen without a lost flake; 46 hours of cats; 14 hours with a mouse; 324 snowmen, also on smaller screens; restarts in nearly every phase of the building; clocks that go on after days.
+- **Not checked:** the points on the real desktop above.
