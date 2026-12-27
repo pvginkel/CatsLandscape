@@ -69,7 +69,7 @@ public sealed class Lane
     public Dot ToDot(Vector2 position, int size) =>
         new(position.X, position.Y, Mix(1.35f, 3.0f) * FlakeSize.GetRadius(size) * _scale, Mix(0.5f, 0.95f));
 
-    /// <summary>The same sizes as the snow that fell, fading to black further down the hill.</summary>
+    /// <summary>Starts out the same as the snow on top of it, and gradually gets more transparent further down the hill.</summary>
     private Dot[] GetOldSnow(int column, float ground, float bottom, Random random)
     {
         var dots = new Dot[Math.Max(0, (int)MathF.Ceiling((bottom - ground) / Spacing))];
@@ -77,7 +77,7 @@ public sealed class Lane
         {
             var y = bottom - (dots.Length - i - 0.5f) * Spacing;
             var dot = ToDot(new Vector2(Left + (column + 0.5f) * Spacing, y), FlakeSize.Pick(random));
-            dots[i] = dot with { Opacity = dot.Opacity * (0.07f + 0.5f * MathF.Exp(-(i + 1) * Spacing / (90 * _scale))) };
+            dots[i] = dot with { Opacity = dot.Opacity * (0.07f + 0.93f * MathF.Exp(-i * Spacing / (90 * _scale))) };
         }
         return dots;
     }
