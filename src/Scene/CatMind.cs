@@ -77,6 +77,7 @@ public sealed partial class CatMind
         _character = character;
         _random = random;
         _patience = 5 / character.Curious;
+        _togetherAgain = Between(20, 80);
         _room = OwnRoom;
         IsGone = isGone;
     }
@@ -258,6 +259,8 @@ public sealed partial class CatMind
             return _last = GiveWay;
         if (_scene.Group.MayLeave(_cat))
             return Leave;
+        if (ChooseTogether() is { } together)
+            return _last = together;
 
         if (_playsLeft == 0 && _now > _playFrom && _energy > 0.35f)
             _playsLeft = (int)MathF.Round(_random.Next(2, 5) * MathF.Sqrt(_character.Playful));
@@ -283,6 +286,7 @@ public sealed partial class CatMind
                 (Wander, 3 / lazy),
                 (SitAndWatch, 3 * curious),
                 (Nap, 4 * (1.1f - _energy) * lazy),
+                (SleepAgainst, IsTired && FindBed() != null ? 16 * (1.1f - _energy) * lazy / grumpy : 0),
                 (StretchOut, 0.4f),
                 (CallOut, 0.3f * grumpy),
                 (GoOut, mayGoOut ? 1.6f / lazy : 0),
@@ -339,11 +343,9 @@ public sealed partial class CatMind
         yield return Keep(CatMove.Loaf, 0.9f, Between(4, 15));
         if (Chance(0.2f))
             yield return Keep(CatMove.WashBelly, 6, Between(3, 6));
-        if (_energy < 0.6f + 0.15f * _character.Lazy)
-            yield return Keep(CatMove.Sleep, 0.7f, Between(40, 140) * Math.Clamp(_character.Lazy, 0.6f, 1.4f));
-        yield return Keep(CatMove.Loaf, 0.9f, Between(1, 3));
-        yield return StandUp();
-        yield return StretchOut();
+        if (IsTired)
+            yield return Sleep(Between(40, 140) * Math.Clamp(_character.Lazy, 0.6f, 1.4f));
+        yield return GetUp();
     }
 
     private IEnumerator<object?> StretchOut()
@@ -368,7 +370,8 @@ public sealed partial class CatMind
     /// <summary>Takes a walk outside the picture, and may come back on another hill.</summary>
     private IEnumerator<object?> GoOut()
     {
-        yield return GoRound(_random.Next(SnowScene.LaneCount), Chance(0.5f) ? 1 : -1, Stroll, Between(5, 20), () => true);
+        var hill = Chance(0.4f) ? FindCompany() : null;
+        yield return GoRound(hill ?? _random.Next(SnowScene.LaneCount), Chance(0.5f) ? 1 : -1, Stroll, Between(5, 20), () => true);
         yield return ComeIn();
     }
 
@@ -1041,7 +1044,8 @@ public sealed partial class CatMind
 
     private IEnumerator<object?> LowerTo(int frame, CatMove move)
     {
-        yield return MakeRoom();
+        if (_against == null)
+            yield return MakeRoom();
         for (var i = _cat.Move switch { CatMove.Sit => 5, CatMove.Tap => 4, _ => 0 }; i <= frame; i++)
         {
             _cat.Pose(CatMove.LieDown, i);
@@ -1195,12 +1199,14 @@ public sealed partial class CatMind
     /// <param name="goOn">Whether it still wants to.</param>
     private IEnumerator<object?> WalkOut(float speed, Func<bool> goOn)
     {
-        yield return StandUp();
+        // Unless it is running already.
+        if (_cat.Speed == 0)
+            yield return StandUp();
         _isGoingOut = true;
         _cat.MayLeave();
         var (left, right) = _cat.GetWalkingRoom();
         var edge = _cat.Position.X < _scene.Width / 2f ? left + 0.5f * _cat.Pixel : right - 0.5f * _cat.Pixel;
-        yield return TurnTo(edge);
+        yield return TurnFast(edge);
         yield return KeepGoing(edge, speed, () => !goOn());
         _cat.Stop();
         _cat.Do(CatMove.Idle, 8);
@@ -1317,7 +1323,8 @@ public sealed partial class CatMind
     }
 
     /// <summary>On its back, with the paws in the air. The snow under it goes aside.</summary>
-    private IEnumerator<object?> Roll()
+    /// <param name="speed">How fast it rolls ahead, and back again.</param>
+    private IEnumerator<object?> Roll(float speed = 0)
     {
         // Down, paddling for a while, and round again.
         var paddling = 6 * _random.Next(1, 4);
@@ -1325,11 +1332,13 @@ public sealed partial class CatMind
         {
             var frame = i < 2 ? i : i < 2 + paddling ? 2 + (i - 2) % 6 : i - paddling + 6;
             _cat.Pose(CatMove.Roll, frame);
+            _cat.Slide(frame is 0 or 9 ? 0 : i % 10 < 5 ? speed : -speed);
             var side = Chance(0.5f) ? 1 : -1;
             if (frame is > 1 and < 8)
                 _cat.Kick(side * Between(3, 10), new Vector2(side * 32, -50), 2);
             yield return Wait(0.15f);
         }
+        _cat.Stop();
         _cat.TakeOnBack(3);
         _cat.Do(CatMove.Loaf, 0.9f);
     }

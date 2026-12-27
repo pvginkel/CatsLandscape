@@ -56,6 +56,8 @@ public sealed partial class CatMind
         _isGoingOut = _isLeaving = _hasTurn = _isWaiting = false;
         _visit = null;
         _visitHill = null;
+        _game = null;
+        _against = null;
     }
 
     #region Coming and going
@@ -82,9 +84,11 @@ public sealed partial class CatMind
         yield return ComeIn();
     }
 
-    /// <summary>A hill to come back on, most likely one with few cats.</summary>
+    /// <summary>A hill to come back on, most likely one with few cats, but sometimes one to meet another cat.</summary>
     private int PickHill()
     {
+        if (Chance(0.35f) && FindCompany() is { } hill)
+            return hill;
         Span<float> weights = stackalloc float[SnowScene.LaneCount];
         weights.Fill(1);
         foreach (var other in Others)
@@ -106,8 +110,11 @@ public sealed partial class CatMind
     /// <summary>Whether there is no other cat close to a place on this hill, or on its way there, and nobody is building something.</summary>
     private bool IsFree(float x, float room = 0)
     {
+        var friend = Friend;
         foreach (var other in Neighbours)
         {
+            if (other == friend || other == _against)
+                continue;
             if (MathF.Abs(x - other.Spot) < MathF.Max(MathF.Max(room, _room), other._room) * _cat.Pixel)
                 return false;
             if (other._workplace is { } pile && pile != _workplace && MathF.Abs(x - pile) < (HeapRoom + 2 * GetPileHeight(pile)) * _cat.Pixel)
@@ -188,6 +195,7 @@ public sealed partial class CatMind
 
     private bool HasToYield()
     {
+        var friend = Friend;
         // Between equals it is always the same one.
         var isLater = true;
         for (var i = 0; i < _scene.Cats.Count; i++)
@@ -196,6 +204,7 @@ public sealed partial class CatMind
             if (other == _cat)
                 isLater = false;
             else if (other.LaneIndex == _cat.LaneIndex && MathF.Abs(other.Position.X - _cat.Position.X) < TooClose * _cat.Pixel && !other.IsAway
+                && other.Mind != friend && !IsHeapedWith(other.Mind)
                 && (IsStaying ? other.Mind.IsStaying && (other.Mind.GetRight() > GetRight() || isLater && other.Mind.GetRight() == GetRight()) : IsBehind(other)))
                 return true;
         }

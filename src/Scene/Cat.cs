@@ -411,11 +411,13 @@ public sealed class Cat
                 break;
             target[count++] = toDot(GetPlaceOnBack(column, layers[column]++), size);
         }
+        // What slides from one cat to the next one in a heap passes behind it.
+        var isHeaped = _slipping.Count > 0 && Mind.IsHeaped;
         foreach (var flake in _slipping)
         {
             if (count == target.Length)
                 break;
-            target[count++] = toDot(flake.Position, flake.Size);
+            target[count++] = isHeaped && Hides(flake.Position) ? default : toDot(flake.Position, flake.Size);
         }
         return count;
     }
