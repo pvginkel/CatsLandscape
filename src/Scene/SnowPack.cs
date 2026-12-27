@@ -33,8 +33,10 @@ public sealed class SnowPack
     private const int LongestPush = 500;
     // Snow that a cat has piled up is packed and holds a lot longer, until it has loosened again.
     private const float FirmPerFlake = 0.25f;
+    private const float FirmPerStep = 0.05f;
     private const float Firmest = 6;
     private const float FirmSeconds = 400;
+    private const int FirmReach = 6;
     // How fast a shift comes to rest, per second.
     private const float SlideRate = 4;
 
@@ -83,6 +85,7 @@ public sealed class SnowPack
     private readonly float[] _calmUntil;
     private readonly int[] _surfaceSum;
     private readonly int[] _floorSum;
+    private readonly float[] _firmnessSum;
     private float _untilNextCheck;
     private float _time;
 
@@ -123,6 +126,7 @@ public sealed class SnowPack
         _calmUntil = new float[Columns];
         _surfaceSum = new int[Columns + 1];
         _floorSum = new int[Columns + 1];
+        _firmnessSum = new float[Columns + 1];
         for (var column = 0; column < Columns; column++)
             _floorSum[column + 1] = _floorSum[column] + _floor[column];
         var chunks = Enumerable.Range(0, Columns / NarrowShift + 1).Select(_ => NextStrength()).ToArray();
@@ -228,6 +232,16 @@ public sealed class SnowPack
 
     /// <summary>Packs the snow in a column a bit more, by what a cat throws on it.</summary>
     public void MakeFirmer(int column) => _firmness[column] = MathF.Min(_firmness[column] + FirmPerFlake, Firmest);
+
+    /// <summary>A cat on its own pile packs it a bit more. Snow that just fell stays as it is.</summary>
+    public void Trample(int from, int to)
+    {
+        for (var column = Math.Max(from, 0); column <= Math.Min(to, Columns - 1); column++)
+        {
+            if (IsFirm(column))
+                _firmness[column] = MathF.Min(_firmness[column] + FirmPerStep, Firmest);
+        }
+    }
 
     /// <summary>
     /// Something stands on these columns: the flake that sticks out most rolls to the lowest place
@@ -541,7 +555,10 @@ public sealed class SnowPack
     private int FindWeakestPile()
     {
         for (var column = 0; column < Columns; column++)
+        {
             _surfaceSum[column + 1] = _surfaceSum[column] + _top[column];
+            _firmnessSum[column + 1] = _firmnessSum[column] + _firmness[column];
+        }
         float Average(int[] sum, int column)
         {
             var (from, to) = (Math.Max(0, column - 2), Math.Min(Columns, column + 3));
@@ -549,6 +566,12 @@ public sealed class SnowPack
         }
         float Fall(int from, int to) => to < 0 || to >= Columns ? 0
             : Average(_surfaceSum, from) - Average(_surfaceSum, to) - Cling * MathF.Max(0, Average(_floorSum, from) - Average(_floorSum, to));
+        // Packed snow holds together: one weak spot at the side doesn't bring all of it down.
+        float Firmness(int column)
+        {
+            var (from, to) = (Math.Max(0, column - FirmReach), Math.Min(Columns, column + FirmReach + 1));
+            return (_firmnessSum[to] - _firmnessSum[from]) / (to - from);
+        }
 
         var weakest = -1;
         var most = 1f;
@@ -558,7 +581,7 @@ public sealed class SnowPack
                 continue;
             var fall = MathF.Max(0, MathF.Max(Fall(column, column - SteepReach), Fall(column, column + SteepReach)));
             var depth = Average(_surfaceSum, column) - Average(_floorSum, column);
-            var load = (fall + Weight * MathF.Max(0, depth - LightDepth)) / (SteepFall * (_strength[column] + _firmness[column]));
+            var load = (fall + Weight * MathF.Max(0, depth - LightDepth)) / (SteepFall * (_strength[column] + Firmness(column)));
             if (load > most)
                 (weakest, most) = (column, load);
         }

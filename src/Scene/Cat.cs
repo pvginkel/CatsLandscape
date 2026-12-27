@@ -9,13 +9,15 @@ namespace SnowLandscape.Scene;
 /// </summary>
 public sealed class Cat
 {
-    // The paws are in the top layer of the snow.
-    private const float Sink = 2;
+    // From the top of a grid cell to the top of the flake in it.
+    private const float Sink = 0.75f;
     // Middle of the body to the paws.
     private const float HalfBody = 6;
     // Any steeper and the drawing looks torn.
     private const float Steepest = 0.5f;
     private const float TurnSeconds = 0.1f;
+    // How far past the edge of the picture nothing of it can be seen.
+    private const float Unseen = CatArt.Width / 2 + 2;
     // Snow on its back is on the same grid as the snow on the ground: two pixels per flake.
     private const int BackColumns = CatArt.Width / 2;
 
@@ -35,14 +37,14 @@ public sealed class Cat
     private float _shownSlope;
 
     /// <param name="look">Which of the cats in the sheet it is.</param>
-    public Cat(SnowScene scene, int look, int lane, float x, Random random)
+    /// <param name="lane">The hill where it comes walking in.</param>
+    public Cat(SnowScene scene, int look, int lane, Random random)
     {
         _scene = scene;
         _look = look;
         _random = random;
-        LaneIndex = lane;
-        Position = new Vector2(x, GetGround(x).Y);
         Mind = new CatMind(this, scene, random);
+        ComeBack(lane, -1);
     }
 
     public CatMind Mind { get; }
@@ -70,18 +72,19 @@ public sealed class Cat
     public float Speed { get; private set; }
     public float Slope { get; private set; }
     public bool IsInAir { get; private set; }
-    /// <summary>How deep it is in the snow, in cat pixels, and how far its nose points down.</summary>
-    public float Depth { get; set; }
+    /// <summary>How far its nose points down.</summary>
     public float Lean { get; set; }
-    /// <summary>On its way to another hill, so not on the snow.</summary>
-    public bool IsCrossing { get; private set; }
-    /// <summary>On the slope that faces us, instead of on top of the hill.</summary>
-    public bool IsInFront { get; set; }
+    /// <summary>How far it stays away from the edges of the picture, in cat pixels.</summary>
+    public float Margin { get; set; }
+    /// <summary>Out of the picture, so that nothing of it can be seen.</summary>
+    public bool IsAway => MathF.Abs(Position.X - _scene.Width / 2f) >= _scene.Width / 2f + (Unseen - 1) * Pixel;
 
     public CatMove Move { get; private set; }
     public int Frame => _pose >= 0 ? _pose : (int)_moveTime % CatArt.CountFrames(Move);
     /// <summary>How many times the current move has been completed.</summary>
     public float Rounds => _moveTime / CatArt.CountFrames(Move);
+    /// <summary>For how long it has been doing the current move.</summary>
+    public float MoveSeconds { get; private set; }
     public int SnowOnBack => _onBack.Count;
 
     /// <summary>What can be seen of it: during a turn, it from the front.</summary>
@@ -93,11 +96,23 @@ public sealed class Cat
     {
         if (Move != move || _pose >= 0)
             _moveTime = 0;
-        (Move, _rate, _pose) = (move, rate, -1);
+        Change(move);
+        (_rate, _pose) = (rate, -1);
     }
 
     /// <summary>Holds one frame of a move.</summary>
-    public void Pose(CatMove move, int frame) => (Move, _pose) = (move, frame);
+    public void Pose(CatMove move, int frame)
+    {
+        Change(move);
+        _pose = frame;
+    }
+
+    private void Change(CatMove move)
+    {
+        if (move != Move)
+            MoveSeconds = 0;
+        Move = move;
+    }
 
     public void Go(float speed)
     {
@@ -121,16 +136,19 @@ public sealed class Cat
         IsInAir = true;
     }
 
-    /// <summary>Leaves the snow on top of the hill, on the way to another one. Until it arrives it goes where it is told.</summary>
-    public void LeaveHill()
+    /// <summary>Lets it walk on until it is out of the picture.</summary>
+    public void MayLeave() => Margin = -Unseen;
+
+    /// <summary>Puts a cat that is out of the picture next to another edge, maybe of another hill.</summary>
+    /// <param name="side">-1 for the left edge, 1 for the right one.</param>
+    public void ComeBack(int lane, int side)
     {
-        Stop();
-        IsCrossing = true;
+        LaneIndex = lane;
+        var x = side < 0 ? -Unseen * Pixel : _scene.Width + Unseen * Pixel;
+        Position = new Vector2(x, GetGround(x).Y);
+        _facing = -side;
+        _wantedSlope = Slope = _shownSlope = 0;
     }
-
-    public void MoveTo(int lane, Vector2 position, float slope) => (LaneIndex, Position, _wantedSlope) = (lane, position, slope);
-
-    public void ArriveOnHill() => (IsCrossing, IsInFront) = (false, false);
 
     /// <summary>Where the cat would stand at this X on its own hill, and how much the snow slopes there.</summary>
     public (float Y, float Slope) GetGround(float x)
@@ -148,6 +166,7 @@ public sealed class Cat
     public void Update(float dt)
     {
         _moveTime += _rate * dt;
+        MoveSeconds += dt;
         _untilTurned -= dt;
         Mind.Update(dt);
 
@@ -155,7 +174,8 @@ public sealed class Cat
         {
             Velocity += new Vector2(0, Lane.Flying.Gravity * dt);
             var (left, right) = GetWalkingRoom();
-            Position = Vector2.Clamp(Position + Velocity * dt, new Vector2(left, float.MinValue), new Vector2(right, float.MaxValue));
+            var x = Math.Clamp(Position.X + Velocity.X * dt, MathF.Min(left, Position.X), MathF.Max(right, Position.X));
+            Position = new Vector2(x, Position.Y + Velocity.Y * dt);
             _wantedSlope = Velocity.Y / MathF.Max(MathF.Abs(Velocity.X), 60 * Pixel) * Facing;
             var ground = GetGround(Position.X).Y;
             if (Velocity.Y > 0 && Position.Y >= ground)
@@ -164,7 +184,7 @@ public sealed class Cat
                 IsInAir = false;
             }
         }
-        else if (!IsCrossing)
+        else
         {
             Walk(dt);
         }
@@ -187,12 +207,8 @@ public sealed class Cat
             _shownSlope = MathF.Round(10 * Slope) / 10;
     }
 
-    /// <summary>The first and last X where a cat stays in sight. The same on all hills, so that it can cross over anywhere.</summary>
-    public (float Left, float Right) GetWalkingRoom()
-    {
-        var margin = 16 * _scene.Lanes[^1].PixelSize;
-        return (margin, _scene.Width - margin);
-    }
+    /// <summary>The first and last X where it can go.</summary>
+    public (float Left, float Right) GetWalkingRoom() => (Margin * Pixel, _scene.Width - Margin * Pixel);
 
     private void Walk(float dt)
     {
@@ -200,21 +216,23 @@ public sealed class Cat
         // Uphill is slower.
         var step = Facing * Speed * Pixel * dt * (1 - 0.4f * MathF.Max(0, -Slope * Facing));
         var x = Position.X + step;
-        // It comes in from outside the screen, and never leaves it again.
         if (x < left && step < 0 || x > right && step > 0)
             x = Position.X;
         var (y, slope) = GetGround(x);
-        y += Depth * Pixel;
-        Position = new Vector2(x, Position.Y + (y - Position.Y) * (1 - MathF.Exp(-dt / 0.07f)));
+        // It keeps up with the ground when that goes by fast, or is suddenly a lot lower.
+        var isFast = Speed > 60 || y - Position.Y > 4 * Pixel;
+        Position = new Vector2(x, Position.Y + (y - Position.Y) * (1 - MathF.Exp(-dt / (isFast ? 0.04f : 0.07f))));
         _wantedSlope = slope + Lean * Facing;
         if (Move is CatMove.Walk or CatMove.Run)
             _moveTime += MathF.Abs(step) / Pixel / GetStride(Speed);
 
         _untilFlatten -= dt;
-        if (_untilFlatten < 0 && Depth == 0)
+        if (_untilFlatten < 0 && !IsAway)
         {
             _untilFlatten = 0.12f;
-            Lane.Snow.Flatten(Lane.Snow.GetColumn(x - 8 * Pixel), Lane.Snow.GetColumn(x + 8 * Pixel), 60 * Pixel);
+            var (from, to) = (Lane.Snow.GetColumn(x - 8 * Pixel), Lane.Snow.GetColumn(x + 8 * Pixel));
+            Lane.Snow.Flatten(from, to, 60 * Pixel);
+            Lane.Snow.Trample(from, to);
         }
 
         _walked += MathF.Abs(step) / Pixel;
@@ -234,8 +252,9 @@ public sealed class Cat
     {
         for (var i = 0; i < count; i++)
         {
-            var column = Lane.Snow.GetColumn(Position.X + (offset + 3 * (_random.NextSingle() - 0.5f)) * Pixel);
-            if (!Lane.Snow.TryTake(column, out var from, out var size))
+            var x = Position.X + (offset + 3 * (_random.NextSingle() - 0.5f)) * Pixel;
+            var column = Lane.Snow.GetColumn(x);
+            if (x < Lane.Left || x > Lane.Right || !Lane.Snow.TryTake(column, out var from, out var size))
                 continue;
             var spread = new Vector2(30 * (_random.NextSingle() - 0.5f), 30 * (_random.NextSingle() - 0.5f));
             Lane.Flying.Throw(from, (velocity + spread) * Pixel, size);
@@ -282,7 +301,7 @@ public sealed class Cat
     /// <summary>A flake lands on the back of a cat that sits still. Without room for more, it slides off.</summary>
     public bool TryCatch(Vector2 position, int size)
     {
-        if (IsInAir || IsCrossing || Speed > 0 || Move is not (CatMove.Idle or CatMove.Sit or CatMove.Loaf or CatMove.Sleep))
+        if (IsInAir || Speed != 0 || Move is not (CatMove.Idle or CatMove.Sit or CatMove.Loaf or CatMove.Sleep))
             return false;
         var x = (position.X - Position.X) / Pixel * Facing + CatArt.Width / 2;
         if (x is < 0 or >= CatArt.Width || !HasBack((int)x / 2))
@@ -372,7 +391,7 @@ public sealed class Cat
 
     private void LoseSnow(float dt)
     {
-        var part = IsInAir || Speed > 60 ? 3 * dt : Speed > 0 ? 0.3f * dt : 0;
+        var part = IsAway ? 1 : IsInAir || Speed > 60 ? 3 * dt : Speed > 0 ? 0.3f * dt : 0;
         for (var i = _onBack.Count - 1; i >= 0; i--)
         {
             // It also drops where the cat isn't any more, now that it sits or lies differently.

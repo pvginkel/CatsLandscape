@@ -235,6 +235,12 @@ Each step ends with something you can look at.
 4. **Depth and more cats:** lanes, props, personalities, chasing.
 5. **Snowballs and the snowman.**
 
+## Maybe, at the end
+
+Ideas for the fine tuning once everything else is done.
+
+- **Snow shifts a little under a walking cat:** as a cat walks over the snow, the flakes under its paws move slightly.
+
 ## 6. Still open
 
 1. **Cat look:** are you happy with small pixel cats, or do you want something smoother? Smoother means drawing our own.

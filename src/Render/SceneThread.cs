@@ -86,6 +86,7 @@ internal sealed class SceneThread : IDisposable
                     Save(scene);
                     saved = Stopwatch.GetTimestamp();
                 }
+                var wasPaused = !_running.IsSet;
                 _running.Wait();
 
                 var now = Stopwatch.GetTimestamp();
@@ -93,7 +94,8 @@ internal sealed class SceneThread : IDisposable
                 last = now;
 
                 scene.Snowfall = _snowfall;
-                scene.Update(step, GetMouse());
+                // Where the mouse went during a pause is a jump, not a gust.
+                scene.Update(step, wasPaused ? null : GetMouse());
                 renderer.Draw(scene);
                 var visible = renderer.Present();
                 Interlocked.Increment(ref _frames);

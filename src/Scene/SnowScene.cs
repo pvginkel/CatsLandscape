@@ -83,9 +83,9 @@ public sealed class SnowScene
             }
         }
 
-        // They come walking in from the side, on the nearest hill.
+        // They come walking in from the side, the first one on the nearest hill.
         for (var i = 0; i < cats; i++)
-            _cats.Add(new Cat(this, i, LaneCount - 1, -(20 + 40 * i) * Lanes[^1].PixelSize, new Random(_random.Next())));
+            _cats.Add(new Cat(this, i, LaneCount - 1 - i % LaneCount, new Random(_random.Next())));
     }
 
     public int Width { get; }
@@ -98,6 +98,8 @@ public sealed class SnowScene
     public Vector2? Mouse => _mouse;
     /// <summary>In pixels of a 4K screen per second.</summary>
     public float MouseSpeed => _mouse == null ? 0 : _mouseVelocity.Length() / _scale;
+    /// <summary>In pixels per second.</summary>
+    public Vector2 MouseVelocity => _mouseVelocity;
     /// <summary>For how many seconds the mouse has been hanging still.</summary>
     public float MouseRest { get; private set; }
 
@@ -125,8 +127,8 @@ public sealed class SnowScene
             cat.Update(dt);
     }
 
-    /// <summary>Writes the dots of one lane and returns how many there are.</summary>
-    public int WriteDots(int lane, Span<Dot> target)
+    /// <summary>Writes the dots of the snow that lies on one lane, and returns how many there are.</summary>
+    public int WriteLyingDots(int lane, Span<Dot> target)
     {
         var count = 0;
         foreach (var column in Lanes[lane].OldSnow)
@@ -141,7 +143,13 @@ public sealed class SnowScene
                 target[count++] = FadeOut(dot, cover);
             }
         }
-        count += Lanes[lane].Snow.WriteDots(target[count..], (position, size) => ToDot(lane, position, size));
+        return count + Lanes[lane].Snow.WriteDots(target[count..], (position, size) => ToDot(lane, position, size));
+    }
+
+    /// <summary>The same for all other snow: what falls, what a cat throws up and what lies on its back.</summary>
+    public int WriteFlyingDots(int lane, Span<Dot> target)
+    {
+        var count = 0;
         foreach (ref readonly var flake in CollectionsMarshal.AsSpan(_flakes[lane]))
         {
             if (count == target.Length)

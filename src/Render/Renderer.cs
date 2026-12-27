@@ -36,8 +36,7 @@ public sealed unsafe class Renderer : IDisposable
         public float ColumnWidth;
         public float Left;
         public float Top;
-        public float CatsInFront;
-        public Vector2 Padding;
+        public Vector3 Padding;
     }
 
     private readonly List<IDisposable> _resources = [];
@@ -135,11 +134,11 @@ public sealed unsafe class Renderer : IDisposable
 
     public void Draw(SnowScene scene)
     {
-        Span<int> start = stackalloc int[SnowScene.LaneCount + 1];
-        UploadDots(scene, start);
+        // Two groups per hill: the snow that lies there, and what is in the air.
+        Span<int> firstDot = stackalloc int[2 * SnowScene.LaneCount + 1];
+        UploadDots(scene, firstDot);
         UploadSurfaces(scene);
-        // Two places per hill: behind the snow a cat stands in, and on the slope that faces us.
-        Span<int> firstCat = stackalloc int[2 * SnowScene.LaneCount + 1];
+        Span<int> firstCat = stackalloc int[SnowScene.LaneCount + 1];
         UploadCats(scene, firstCat);
 
         _context.ClearRenderTargetView(_targetView, Background);
@@ -155,21 +154,14 @@ public sealed unsafe class Renderer : IDisposable
         _context.PSSetShaderResource(0, _surfacesView);
         _context.PSSetShaderResource(1, _catSheet);
 
-        // Far to near: each hill hides the flakes behind it, and its own flakes lie and fall in front.
+        // Far to near: each hill hides what is behind it. Cats stand on its snow, and other flakes fall in front of them.
         for (var lane = 0; lane < SnowScene.LaneCount; lane++)
         {
-            UseLane(scene.Lanes[lane], lane, false);
-            DrawCats(firstCat[2 * lane], firstCat[2 * lane + 1]);
+            UseLane(scene.Lanes[lane], lane);
             DrawLane();
-
-            _context.IASetVertexBuffer(0, _dots, (uint)sizeof(Dot));
-            _context.IASetInputLayout(_dotLayout);
-            _context.VSSetShader(_dotVertexShader);
-            _context.PSSetShader(_dotPixelShader);
-            _context.DrawInstanced(4, (uint)(start[lane + 1] - start[lane]), 0, (uint)start[lane]);
-            if (firstCat[2 * lane + 1] < firstCat[2 * lane + 2])
-                UseLane(scene.Lanes[lane], lane, true);
-            DrawCats(firstCat[2 * lane + 1], firstCat[2 * lane + 2]);
+            DrawDots(firstDot[2 * lane], firstDot[2 * lane + 1]);
+            DrawCats(firstCat[lane], firstCat[lane + 1]);
+            DrawDots(firstDot[2 * lane + 1], firstDot[2 * lane + 2]);
         }
     }
 
@@ -199,7 +191,7 @@ public sealed unsafe class Renderer : IDisposable
         _resources.Clear();
     }
 
-    private void UseLane(Lane lane, int row, bool areCatsInFront)
+    private void UseLane(Lane lane, int row)
     {
         Write(_laneConstants, new LaneConstants
         {
@@ -207,8 +199,7 @@ public sealed unsafe class Renderer : IDisposable
             Columns = lane.Snow.Columns,
             ColumnWidth = lane.Spacing,
             Left = lane.Left,
-            Top = MathF.Floor(lane.Snow.Cover.Min()) - 1,
-            CatsInFront = areCatsInFront ? 1 : 0
+            Top = MathF.Floor(lane.Snow.Cover.Min()) - 1
         });
     }
 
@@ -218,6 +209,15 @@ public sealed unsafe class Renderer : IDisposable
         _context.VSSetShader(_laneVertexShader);
         _context.PSSetShader(_lanePixelShader);
         _context.Draw(4, 0);
+    }
+
+    private void DrawDots(int from, int to)
+    {
+        _context.IASetVertexBuffer(0, _dots, (uint)sizeof(Dot));
+        _context.IASetInputLayout(_dotLayout);
+        _context.VSSetShader(_dotVertexShader);
+        _context.PSSetShader(_dotPixelShader);
+        _context.DrawInstanced(4, (uint)(to - from), 0, (uint)from);
     }
 
     private void DrawCats(int from, int to)
@@ -236,12 +236,12 @@ public sealed unsafe class Renderer : IDisposable
         var map = _context.Map(_cats, 0, MapMode.WriteDiscard);
         var target = new Span<Sprite>((void*)map.DataPointer, MaxCats);
         var count = 0;
-        for (var place = 0; place < 2 * SnowScene.LaneCount; place++)
+        for (var lane = 0; lane < SnowScene.LaneCount; lane++)
         {
-            first[place] = count;
+            first[lane] = count;
             foreach (var cat in scene.Cats)
             {
-                if (cat.LaneIndex == place / 2 && cat.IsInFront == (place % 2 == 1) && count < MaxCats)
+                if (cat.LaneIndex == lane && count < MaxCats)
                     target[count++] = cat.ToSprite();
             }
         }
@@ -249,13 +249,16 @@ public sealed unsafe class Renderer : IDisposable
         _context.Unmap(_cats, 0);
     }
 
-    private void UploadDots(SnowScene scene, Span<int> start)
+    private void UploadDots(SnowScene scene, Span<int> first)
     {
         var map = _context.Map(_dots, 0, MapMode.WriteDiscard);
         var target = new Span<Dot>((void*)map.DataPointer, MaxDots);
-        start[0] = 0;
+        first[0] = 0;
         for (var lane = 0; lane < SnowScene.LaneCount; lane++)
-            start[lane + 1] = start[lane] + scene.WriteDots(lane, target[start[lane]..]);
+        {
+            first[2 * lane + 1] = first[2 * lane] + scene.WriteLyingDots(lane, target[first[2 * lane]..]);
+            first[2 * lane + 2] = first[2 * lane + 1] + scene.WriteFlyingDots(lane, target[first[2 * lane + 1]..]);
+        }
         _context.Unmap(_dots, 0);
     }
 

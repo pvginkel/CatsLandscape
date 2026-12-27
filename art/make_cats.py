@@ -182,10 +182,37 @@ class Cat:
         return [scrape(5, 0), scrape(3, 1), scrape(5, 5), scrape(3, 3)]
 
     def make_burrow(self):
-        """Only the back half: the head is in the snow. The tail goes up and down."""
-        rear = part(self.stretch[5], 0, 0, 27, 50)
-        tip = part(rear, 0, 0, 13, 50)
-        return [rear, over(without(rear, 0, 0, 13, 50), moved(tip, 0, 1))]
+        """The head is in the snow: the rump is up, and the neck goes straight into the ground. The tail goes up and down."""
+        cat = self.stretch[5]
+        back, side, shade, light, paw = (cat.getpixel(place) for place in ((25, 25), (25, 27), (25, 31), (27, 27), (32, 31)))
+        body = blank()
+        # From the left to the right end of every row, from the top of the rump down to the paws.
+        for y, spans in enumerate([[(17, 20)], [(17, 23)], [(17, 26)], [(17, 28)], [(17, 30)], [(17, 31)], [(17, 31)],
+                                   [(17, 22), (25, 31)], [(17, 20), (26, 31)], [(17, 19), (26, 31)], [(18, 20), (26, 31)]], 21):
+            for left, right in spans:
+                body.paste(side, (left, y, right + 1, y + 1))
+        for x in range(17, 32):
+            top = next(y for y in range(21, 32) if body.getpixel((x, y))[3])
+            body.paste(back, (x, top, x + 1, top + 3))
+        body = dotted(body, light, (23, 27), (24, 27), (25, 27), (25, 28), (26, 28), (27, 28))
+        body = dotted(body, shade, (21, 28), (22, 28), (21, 29), (22, 29), (22, 30), (23, 30), (23, 31), (24, 31))
+        body = dotted(body, shade, (28, 29), (28, 30), (28, 31))
+        body = dotted(body, paw, (19, 31), (20, 31), (26, 31), (27, 31))
+        tail = over(part(cat, 0, 0, 14, 50), part(cat, 0, 0, 18, 22))
+        return [over(tail, body), over(moved(tail, 0, 1), body)]
+
+    def make_tap(self):
+        """Sitting, with one front paw off the ground, up, ahead and down."""
+        sit = self.lying[4]
+        leg, paw = self.idle[0].getpixel((31, 28)), self.idle[0].getpixel((28, 31))
+
+        def reach(x, y, *bones):
+            return dotted(dotted(sit, leg, *bones), paw, (x, y), (x + 1, y), (x, y + 1), (x + 1, y + 1))
+
+        return [reach(35, 24, (33, 25), (34, 25), (33, 26), (34, 26)),
+                reach(36, 20, (32, 25), (33, 25), (33, 24), (34, 24), (34, 23), (35, 23), (35, 22), (36, 22)),
+                reach(36, 23, (32, 26), (32, 25), (33, 25), (33, 26), (34, 25), (34, 24), (35, 25), (35, 24)),
+                reach(36, 28, (32, 25), (32, 26), (33, 26), (33, 27), (34, 27), (34, 28), (35, 28))]
 
     def make_alert(self):
         """Poses on four legs: looking at the snow below, looking up, and with the ears flat."""
@@ -219,6 +246,7 @@ class Cat:
             ('Alert', self.make_alert()),
             ('Turn', self.make_turn()),
             ('Burrow', self.make_burrow()),
+            ('Tap', self.make_tap()),
         ]
 
 
