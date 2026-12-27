@@ -4,9 +4,10 @@ using System.Runtime.InteropServices;
 namespace SnowLandscape.Scene;
 
 /// <summary>A ball as it is saved, with its place counted in columns, and per flake its place in the ball.</summary>
+/// <param name="Age">For how many seconds it has been loose.</param>
 /// <param name="Sunk">How much deeper than on top of the snow it lies, in cat pixels.</param>
 /// <param name="OnTop">The snow that fell on it, per flake its column on the ball. What lies on something else comes after it.</param>
-public sealed record SavedBall(float Column, float Angle, float Untouched, float Sunk, IReadOnlyList<(int Place, int Size)> Flakes, IReadOnlyList<(int Column, int Size)> OnTop);
+public sealed record SavedBall(float Column, float Angle, float Age, float Sunk, IReadOnlyList<(int Place, int Size)> Flakes, IReadOnlyList<(int Column, int Size)> OnTop);
 
 /// <summary>
 /// A ball as the graphics card receives it: a disc of the same pixels as the cats of its lane, that hides what is
@@ -106,6 +107,8 @@ public sealed class Snowball
     private int _column = -1;
     private int _shiftsSeen;
     private float _untilSinks;
+    // For how many seconds it has been there, since it was made or was a part of a snowman.
+    private float _age;
     private (float X, int Side)? _push;
 
     /// <param name="x">Where its middle is.</param>
@@ -133,7 +136,7 @@ public sealed class Snowball
     public int MostFlakes { get; set; } = Largest;
     /// <summary>For how many seconds nobody has touched it.</summary>
     public float Untouched { get; private set; }
-    /// <summary>When nobody touches it for this long, it sinks away into the snow.</summary>
+    /// <summary>After this long it sinks away into the snow, whatever happens to it in the meantime. That starts again when it becomes a part of a snowman.</summary>
     public float KeepSeconds { get; set; }
     /// <summary>Whether it has fallen apart or rolled out of the picture.</summary>
     public bool IsGone { get; private set; }
@@ -146,7 +149,7 @@ public sealed class Snowball
 
     /// <summary>The ball that lies on the snow under it.</summary>
     private Snowball Foot => Snowman?.Base ?? this;
-    private bool IsSinking => Untouched > KeepSeconds;
+    private bool IsSinking => _age > KeepSeconds;
 
     public void Update(float dt)
     {
@@ -161,6 +164,7 @@ public sealed class Snowball
         MoveSlipping(dt);
 
         FeelShift();
+        _age = Snowman == null ? _age + dt : 0;
         if (Snowman != null)
             return;
         Move(dt);
@@ -306,13 +310,13 @@ public sealed class Snowball
     {
         var flakes = new List<(int Place, int Size)>();
         ForAll((ring, place) => flakes.Add((_held.Take(ring).Sum(p => p.Length) + place, _held[ring][place].Size)));
-        return new SavedBall((Position.X - _lane.Left) / _lane.Spacing, _angle, Untouched, _sunk / _lane.PixelSize, flakes, [.. _onTop]);
+        return new SavedBall((Position.X - _lane.Left) / _lane.Spacing, _angle, _age, _sunk / _lane.PixelSize, flakes, [.. _onTop]);
     }
 
     /// <summary>Makes a saved ball again. Skips flakes whose place doesn't exist or is taken.</summary>
     public static Snowball Restore(Lane lane, SavedBall saved, Random random)
     {
-        var ball = new Snowball(lane, lane.Left + saved.Column * lane.Spacing, random) { _angle = MathF.Abs(saved.Angle) % MathF.Tau, Untouched = MathF.Max(0, saved.Untouched) };
+        var ball = new Snowball(lane, lane.Left + saved.Column * lane.Spacing, random) { _angle = MathF.Abs(saved.Angle) % MathF.Tau, _age = MathF.Max(0, saved.Age) };
         ball._drawnAngle = ball._angle;
         foreach (var (index, size) in saved.Flakes)
         {
@@ -430,7 +434,6 @@ public sealed class Snowball
             var room = 0.95f * (Radius + other.Radius);
             if (other == this || (other.Position.X - Position.X) * distance <= 0 || MathF.Abs(other.Position.X - x) >= room)
                 continue;
-            other.Untouched = 0;
             var place = x + MathF.Sign(distance) * room;
             if (other.Snowman != null || !other.Roll(place - other.Position.X))
                 return false;

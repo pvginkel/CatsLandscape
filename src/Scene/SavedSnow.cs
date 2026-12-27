@@ -51,7 +51,7 @@ public sealed record SavedSnow(IReadOnlyList<SavedLane> Lanes)
         }
     }
 
-    private static bool IsGood(SavedBall ball) => float.IsFinite(ball.Column) && float.IsFinite(ball.Angle) && float.IsFinite(ball.Untouched) && float.IsFinite(ball.Sunk);
+    private static bool IsGood(SavedBall ball) => float.IsFinite(ball.Column) && float.IsFinite(ball.Angle) && float.IsFinite(ball.Age) && float.IsFinite(ball.Sunk);
 
     private static SavedSnowman ReadSnowman(BinaryReader reader, bool hasSnowOnTop)
     {
@@ -64,7 +64,7 @@ public sealed record SavedSnow(IReadOnlyList<SavedLane> Lanes)
 
     private static SavedBall ReadBall(BinaryReader reader, bool hasSnowOnTop)
     {
-        var (column, angle, untouched) = (reader.ReadSingle(), reader.ReadSingle(), reader.ReadSingle());
+        var (column, angle, age) = (reader.ReadSingle(), reader.ReadSingle(), reader.ReadSingle());
         var sunk = hasSnowOnTop ? reader.ReadSingle() : 0;
         var flakes = new (int Place, int Size)[reader.ReadUInt16()];
         for (var i = 0; i < flakes.Length; i++)
@@ -72,7 +72,7 @@ public sealed record SavedSnow(IReadOnlyList<SavedLane> Lanes)
         var onTop = new (int Column, int Size)[hasSnowOnTop ? reader.ReadByte() : 0];
         for (var i = 0; i < onTop.Length; i++)
             onTop[i] = (reader.ReadSByte(), reader.ReadByte());
-        return new SavedBall(column, angle, untouched, sunk, flakes, onTop);
+        return new SavedBall(column, angle, age, sunk, flakes, onTop);
     }
 
     public void Save(string path)
@@ -119,7 +119,7 @@ public sealed record SavedSnow(IReadOnlyList<SavedLane> Lanes)
     {
         writer.Write(ball.Column);
         writer.Write(ball.Angle);
-        writer.Write(ball.Untouched);
+        writer.Write(ball.Age);
         writer.Write(ball.Sunk);
         writer.Write((ushort)ball.Flakes.Count);
         foreach (var (place, size) in ball.Flakes)

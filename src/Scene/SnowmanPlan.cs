@@ -194,7 +194,7 @@ public sealed class SnowmanPlan
         var lane = _scene.Lanes[hill];
         SortBalls(lane);
 
-        // Nothing sinks away while they are still at it.
+        // It doesn't sink away while they are still at it, and nobody else plays with the balls.
         if (!IsFinished)
             Snowman?.Touch();
         foreach (var ball in _balls)
