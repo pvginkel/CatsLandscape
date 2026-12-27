@@ -1,0 +1,78 @@
+namespace SnowLandscape.Scene;
+
+/// <summary>
+/// Which of the cats are in the picture. Each of them stays for some minutes and is then away for
+/// some minutes, so that there are usually three or four.
+/// </summary>
+public sealed class CatGroup
+{
+    // With this many or less in the picture, nobody leaves.
+    private const int Fewest = 2;
+
+    private readonly IReadOnlyList<Cat> _cats;
+    private readonly Random _random;
+    // Until when each of them stays, or stays away.
+    private readonly Dictionary<Cat, float> _until = [];
+    private float _now;
+    private float _nextArrival;
+    private float _untilFollowers;
+    private int _wanted = 4;
+
+    public CatGroup(IReadOnlyList<Cat> cats, Random random)
+    {
+        _cats = cats;
+        _random = random;
+        // One by one at the start, and the last ones only later. Another one is the first each time.
+        var order = 0;
+        foreach (var cat in cats.OrderBy(_ => random.Next()))
+            _until[cat] = order++ < _wanted ? 0 : Between(4, 9) * 60;
+    }
+
+    /// <summary>How many cats may join the first one at the mouse. Not always the same, also when it hangs still for long.</summary>
+    public int Followers { get; private set; } = 1;
+
+    public void Update(float dt, float mouseRest)
+    {
+        _now += dt;
+        _untilFollowers -= dt;
+        if (mouseRest > 0 && _untilFollowers > 0)
+            return;
+        _untilFollowers = Between(60, 180);
+        Followers = _random.Next(20) switch { < 3 => 0, < 13 => 1, _ => 2 };
+    }
+
+    /// <summary>Whether a cat that is away can come in now. If so, it stays for a while.</summary>
+    public bool MayComeIn(Cat cat)
+    {
+        if (_now < _nextArrival || _now < _until[cat] || CountHere() >= _wanted)
+            return false;
+        _until[cat] = _now + Between(4, 13) * 60;
+        _nextArrival = _now + Between(20, 60);
+        return true;
+    }
+
+    /// <summary>Whether a cat has been here long enough, and there are enough others. If so, it is away for a while.</summary>
+    public bool MayLeave(Cat cat)
+    {
+        if (_now < _until[cat] || CountHere() <= Fewest)
+            return false;
+        _until[cat] = _now + Between(2, 7) * 60;
+        PickWanted();
+        return true;
+    }
+
+    /// <summary>How many of them there should be. All six only now and then, and then the last ones don't wait until their time is over.</summary>
+    private void PickWanted()
+    {
+        _wanted = _random.Next(20) switch { < 5 => 3, < 15 => 4, < 18 => 5, _ => 6 };
+        if (_wanted < 6)
+            return;
+        foreach (var cat in _cats.Where(p => p.Mind.IsGone))
+            _until[cat] = MathF.Min(_until[cat], _now + Between(0, 60));
+    }
+
+    /// <summary>How many cats are in the picture, or back in a moment.</summary>
+    private int CountHere() => _cats.Count(p => p.Mind.IsHere);
+
+    private float Between(float least, float most) => least + (most - least) * _random.NextSingle();
+}

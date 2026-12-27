@@ -234,6 +234,7 @@ Each step ends with something you can look at.
 3. **One cat:** walks, sits, rolls, shakes off snow, reacts to the mouse.
 4. **Depth and more cats:** lanes, props, personalities, chasing.
 5. **Snowballs and the snowman.**
+6. **Test round:** one thorough round of tests over everything, instead of long tests after every step. Then the fine tuning from the "Maybe" list.
 
 ## Maybe, at the end
 

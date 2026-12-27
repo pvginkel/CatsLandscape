@@ -22,6 +22,8 @@ public readonly record struct Dot(float X, float Y, float Radius, float Opacity)
 public sealed class SnowScene
 {
     public const int LaneCount = 4;
+    /// <summary>One of each in the sheet. Not all of them are in the picture at the same time.</summary>
+    public const int CatCount = 6;
 
     // 0 is the same everywhere. At 1 the thickest snowfall can be 7 times the thinnest, at 2 already 50 times.
     private const float Unevenness = 2.2f;
@@ -53,7 +55,7 @@ public sealed class SnowScene
 
     /// <param name="groundBottom">Where the visible ground ends: the top of the taskbar, if there is one.</param>
     /// <param name="saved">Snow from an earlier run, or null to start with bare hills.</param>
-    public SnowScene(int width, int height, int groundBottom, Snowfall snowfall, SavedSnow? saved = null, int? seed = null, int cats = 1)
+    public SnowScene(int width, int height, int groundBottom, Snowfall snowfall, SavedSnow? saved = null, int? seed = null, int cats = CatCount)
     {
         Width = width;
         _height = height;
@@ -83,9 +85,10 @@ public sealed class SnowScene
             }
         }
 
-        // They come walking in from the side, the first one on the nearest hill.
+        // They come walking in from the side, one by one. A single cat begins on the nearest hill.
         for (var i = 0; i < cats; i++)
-            _cats.Add(new Cat(this, i, LaneCount - 1 - i % LaneCount, new Random(_random.Next())));
+            _cats.Add(new Cat(this, i, LaneCount - 1 - i % LaneCount, cats > 1, new Random(_random.Next())));
+        Group = new CatGroup(_cats, seed is { } other ? new Random(other) : new Random());
     }
 
     public int Width { get; }
@@ -93,6 +96,7 @@ public sealed class SnowScene
     public float Scale => _scale;
     public Lane[] Lanes { get; }
     public IReadOnlyList<Cat> Cats => _cats;
+    public CatGroup Group { get; }
 
     /// <summary>Where the mouse is, or null while it is not over the bare desktop.</summary>
     public Vector2? Mouse => _mouse;
@@ -121,11 +125,24 @@ public sealed class SnowScene
             AddFlakes(i, dt);
             MoveFlakes(i, dt);
             var lane = i;
-            Lanes[i].Flying.Update(dt, (position, size, side) => _cats.Exists(p => p.LaneIndex == lane && p.IsResting && p.TryCatch(position, size, side)));
+            Lanes[i].Flying.Update(dt, (position, size, side) => IsCaught(lane, position, size, side, true));
             Lanes[i].Snow.Update(dt);
         }
+        Group.Update(dt, MouseRest);
         foreach (var cat in _cats)
             cat.Update(dt);
+    }
+
+    /// <param name="onlyResting">Whether cats that just stand there let it pass.</param>
+    private bool IsCaught(int lane, Vector2 position, int size, int side = 0, bool onlyResting = false)
+    {
+        // This is asked for every flake.
+        foreach (var cat in _cats)
+        {
+            if (cat.LaneIndex == lane && (!onlyResting || cat.IsResting) && cat.TryCatch(position, size, side))
+                return true;
+        }
+        return false;
     }
 
     /// <summary>Writes the dots of the snow that lies on one lane, and returns how many there are.</summary>
@@ -158,10 +175,13 @@ public sealed class SnowScene
             target[count++] = ToDot(lane, flake.Position, flake.Size);
         }
         count += Lanes[lane].Flying.WriteDots(target[count..], (position, size) => ToDot(lane, position, size));
-        foreach (var cat in _cats)
+        for (var i = 0; i < _cats.Count; i++)
         {
-            if (cat.LaneIndex == lane)
-                count += cat.WriteDots(target[count..], (position, size) => ToDot(lane, position, size));
+            // The snow on a cat is behind the cats that are drawn after it.
+            var next = i + 1;
+            if (_cats[i].LaneIndex == lane)
+                count += _cats[i].WriteDots(target[count..], (position, size) =>
+                    _cats.FindIndex(next, p => p.LaneIndex == lane && p.Hides(position)) < 0 ? ToDot(lane, position, size) : default);
         }
         return count;
     }
@@ -347,7 +367,7 @@ public sealed class SnowScene
                 flake.Position.X -= lane.Right - lane.Left;
             flake.Position.Y = MathF.Max(flake.Position.Y, -_height * 0.1f);
 
-            if (_cats.Exists(p => p.LaneIndex == index && p.TryCatch(flake.Position, flake.Size))
+            if (IsCaught(index, flake.Position, flake.Size)
                 || lane.Snow.TryLand(flake.Position, flake.Velocity.Length(), flake.Size))
             {
                 flakes[i] = flakes[^1];

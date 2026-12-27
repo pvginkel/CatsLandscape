@@ -50,12 +50,13 @@ public sealed class Cat
 
     /// <param name="look">Which of the cats in the sheet it is.</param>
     /// <param name="lane">The hill where it comes walking in.</param>
-    public Cat(SnowScene scene, int look, int lane, Random random)
+    /// <param name="isGone">Whether it isn't in the picture yet, and waits for its turn to come in.</param>
+    public Cat(SnowScene scene, int look, int lane, bool isGone, Random random)
     {
         _scene = scene;
         _look = look;
         _random = random;
-        Mind = new CatMind(this, scene, random);
+        Mind = new CatMind(this, scene, Character.Of(look), isGone, random);
         ComeBack(lane, -1);
     }
 
@@ -251,7 +252,9 @@ public sealed class Cat
         {
             _untilFlatten = 0.12f;
             var (from, to) = (Lane.Snow.GetColumn(x - 8 * Pixel), Lane.Snow.GetColumn(x + 8 * Pixel));
-            Lane.Snow.Trample(from, to);
+            // Of a group only the ones that work on a pile, or the snow would hardly ever shift where they all walk about.
+            if (Mind.IsBuilding || _scene.Cats.Count == 1)
+                Lane.Snow.Trample(from, to);
             // A cat that lies down evens out the snow under all of it, so that its head doesn't stick out over an edge.
             if (IsResting)
                 (from, to) = GetCovered();
@@ -415,6 +418,15 @@ public sealed class Cat
             target[count++] = toDot(flake.Position, flake.Size);
         }
         return count;
+    }
+
+    /// <summary>Whether a place on the screen is behind it.</summary>
+    public bool Hides(Vector2 place)
+    {
+        var column = (place.X - Position.X) / Pixel;
+        return MathF.Abs(column) < CatArt.Width / 2
+            && Position.Y + _shownSlope * column * Pixel - place.Y is var height && height > 0
+            && height < CatArt.GetHeight(_look, Drawing.Move, Drawing.Frame, (int)MathF.Floor(column * Facing + CatArt.Width / 2)) * Pixel;
     }
 
     private int GetBack(int column) => Math.Max(CatArt.GetHeight(_look, Move, Frame, 2 * column), CatArt.GetHeight(_look, Move, Frame, 2 * column + 1));
