@@ -243,6 +243,20 @@ Ideas for the fine tuning once everything else is done.
 - **Snow shifts a little under a walking cat:** as a cat walks over the snow, the flakes under its paws move slightly.
 - **Falling snow behaves less like a fluid:** a cursor that moves through the falling snow now pushes it up a lot, like particles in a liquid. It should look like light snow in air.
 
+## For the test round
+
+Known points to check or fix in step 6.
+
+- A cat that works on a pile sometimes digs for a moment where another cat is lying.
+- A cat sometimes flips between standing and walking within a fraction of a second.
+- When the snow shifts under a cat at the cursor, it forgets the cursor and may sit down right there.
+- After a long pile, the nearest hill can get about 10 layers deep on average, with peaks around 12.
+- A single step of the simulation sometimes takes up to 40 ms, which could show as a stutter.
+- A cat looks stretched when it climbs a steep heap.
+- Two checks for a single cat are just too tight and fail on about one run in eight.
+- Repeat all snow checks with six cats: no lost flakes, nothing moves up by itself, 5 to 10 layers on every hill.
+- Not tried yet: pausing under a full-screen window, on lock or with the screen off, with cats.
+
 ## 6. Still open
 
 1. **Cat look:** are you happy with small pixel cats, or do you want something smoother? Smoother means drawing our own.
