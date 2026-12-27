@@ -260,6 +260,10 @@ Known points to check or fix in step 6.
 - Heavy snow on a heap of two or three cats: snow sliding between them, and nothing landing under them.
 - Whether the characters really differ over several hours: in one run of 20 minutes ginger slept most instead of the white cat.
 - Whether a chase flows, or stops and turns too often. That needs a look in motion.
+- Snowballs: how the rolling looks in motion on all four hills, a ball in a large shift, and an hour of heavy snow.
+- Snowballs with the real mouse: back and forth, into a second ball, and with cats around.
+- A cat racing over a very steep pile was a bit too far above the snow for a moment, in one test run.
+- How snowballs end over several hours: a cat pounces on them, or they sink away.
 
 ## 6. Still open
 
