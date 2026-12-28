@@ -62,6 +62,8 @@ public sealed partial class CatMind
     private float _patience;
     private Vector2 _boredWith;
     private float _boredUntil;
+    // The pile it was building when the mouse left: for which place, on which hill, where, and until when it still feels like it.
+    private (Vector2 Place, int Hill, float? Beside, float Until)? _unfinishedPile;
     private float _turnAgain;
     private float _feelAgain;
     private int _shiftsSeen;
@@ -270,6 +272,8 @@ public sealed partial class CatMind
             return _last = ChooseWork();
         if (HasUnfinishedBall)
             return _last = RollBall;
+        if (HasUnfinishedPile)
+            return _last = FinishPile;
         if (_last != GiveWay && !IsFree(_cat.Position.X))
             return _last = GiveWay;
         if (_scene.Group.MayLeave(_cat))
@@ -698,12 +702,13 @@ public sealed partial class CatMind
                 yield return WaitForTurn(place, Stays);
                 waited += _now - since;
                 // A pile that grows is worth waiting for.
-                if (waited > (Neighbours.Any(p => p._workplace == place.X) ? 300 : 90) * _character.Curious / _character.Grumpy)
+                if (waited > (Neighbours.Any(p => p._workplace == GetSite(place)) ? 300 : 90) * _character.Curious / _character.Grumpy)
                     break;
                 continue;
             }
             (_hasTurn, _isWaiting) = (true, false);
-            _workplace = IsTooHigh(place) && !IsOutOfReach(place) ? place.X : null;
+            _beside = ChoosePile(place);
+            _workplace = IsTooHigh(place) && !IsOutOfReach(place) ? GetSite(place) : null;
             if (IsOutOfReach(place))
             {
                 yield return LongFor(place, Stays);
@@ -765,7 +770,8 @@ public sealed partial class CatMind
                 continue;
             var rise = (cover - place.Y) / lane.PixelSize;
             var layers = lane.Snow.GetLayers(lane.Snow.GetColumn(place.X));
-            var missing = (rise - HighPaw - HighestJump) / 2;
+            // Less if they can go on with a pile that is there already.
+            var missing = (FindPile(place, i)?.Missing ?? rise - HighPaw - HighestJump) / 2;
             // It can dig, but not for long: the snow closes again.
             var effort = rise < -DeepestDig || missing + layers - UsualLayers > HighestPile ? 100
                 : missing > 0 ? 12 + 0.4f * missing
@@ -794,16 +800,76 @@ public sealed partial class CatMind
         return (Math.Clamp(place.X - side * ahead * _cat.Pixel, left, right), side);
     }
 
+    /// <summary>
+    /// A pile next to something that hangs too high, if it is easier to reach with a leap from there, and how much
+    /// higher that pile must be, in cat pixels. Null if the place right under it is about as good.
+    /// </summary>
+    private (float X, float Missing)? FindPile(Vector2 place, int hill)
+    {
+        var lane = _scene.Lanes[hill];
+        float GetMissingFrom(float x)
+        {
+            // Between its paws, as it would stand there.
+            var cover = (lane.Snow.GetCover(x - 8 * lane.PixelSize) + lane.Snow.GetCover(x) + lane.Snow.GetCover(x + 8 * lane.PixelSize)) / 3;
+            return (cover - place.Y) / lane.PixelSize - HighPaw - GetHighestJump(MathF.Abs(place.X - x) / lane.PixelSize - HighPawAhead);
+        }
+        var under = GetMissingFrom(place.X);
+        if (under <= 0)
+            return null;
+
+        // It doesn't leave the pile that it is making there for one that is only a bit better.
+        var least = under - (lane.Snow.IsPacked(lane.Snow.GetColumn(place.X)) ? 14 : 6);
+        (float X, float Missing)? best = null;
+        for (var ahead = -FarthestLeap; ahead <= FarthestLeap; ahead += 2)
+        {
+            var x = place.X + ahead * lane.PixelSize;
+            if (x < LeastMargin * lane.PixelSize || x > _scene.Width - LeastMargin * lane.PixelSize || !lane.Snow.IsPacked(lane.Snow.GetColumn(x)) || !CanBeSeen(hill, x))
+                continue;
+            var missing = GetMissingFrom(x);
+            if (missing < (best?.Missing ?? least))
+                best = (x, missing);
+        }
+        return best;
+    }
+
+    /// <summary>The pile to leap from, or null for the place right under the mouse. All cats at the same mouse work on the same one.</summary>
+    private float? ChoosePile(Vector2 place)
+    {
+        if (Neighbours.FirstOrDefault(p => p._workplace != null && p.IsVisiting(place)) is { } other)
+            return other._beside;
+        var found = FindPile(place, _cat.LaneIndex)?.X;
+        // Not a few steps from where it was already.
+        return MathF.Abs((found - _beside) ?? float.MaxValue) < 16 * _cat.Pixel ? _beside : found;
+    }
+
+    /// <summary>Where the snow has to be high to reach something: right under it, or at the pile from where it leaps.</summary>
+    private float GetSite(Vector2 place) => _beside ?? place.X;
+
+    /// <summary>Where to jump from, and which way to look there.</summary>
+    private (float X, int Side) GetJumpingPlace(Vector2 place) =>
+        _beside is { } pile ? (pile, place.X < pile ? -1 : 1) : GetStand(place, HighPawAhead);
+
+    /// <summary>How high it can jump to something this far ahead of its paws, in cat pixels. Too far for the highest point, it gets there on the way down.</summary>
+    private static float GetHighestJump(float ahead)
+    {
+        var late = MathF.Max(0, ahead / (FarthestLeap / 2) - 1);
+        return HighestJump * (1 - late * late);
+    }
+
     /// <summary>Whether it can't reach something with its highest jump.</summary>
     private bool IsTooHigh(Vector2 place) => GetMissing(place) > 0;
 
     /// <summary>How much higher the snow must be to reach something with the highest jump, in cat pixels.</summary>
-    private float GetMissing(Vector2 place) => GetRise(place, GetStand(place, HighPawAhead).X) - HighPaw - HighestJump;
+    private float GetMissing(Vector2 place)
+    {
+        var x = GetJumpingPlace(place).X;
+        return GetRise(place, x) - HighPaw - GetHighestJump(MathF.Abs(place.X - x) / _cat.Pixel - HighPawAhead);
+    }
 
     /// <summary>Whether not even its highest pile would help. With a good part of it done, it doesn't give up that soon.</summary>
     private bool IsOutOfReach(Vector2 place)
     {
-        var (missing, height) = (GetMissing(place), GetPileHeight(place.X));
+        var (missing, height) = (GetMissing(place), GetPileHeight(GetSite(place)));
         return missing > 0 && missing / 2 + height > HighestPile + MathF.Min(height / 2, 8);
     }
 
@@ -835,6 +901,15 @@ public sealed partial class CatMind
     /// <summary>Sniffs at something, bats at it, jumps up to it or digs for it: whatever suits its height.</summary>
     private IEnumerator<object?> GetAt(Vector2 place)
     {
+        if (_beside != null)
+        {
+            var (top, way) = GetJumpingPlace(place);
+            yield return StepTo(top, way);
+            yield return StandUp();
+            yield return LeapAt(place);
+            yield break;
+        }
+
         // On a slope what is ahead of it is higher or lower.
         float GetLow(float ahead, float x, int side) => GetRise(place, x) + _cat.GetGround(x).Slope * side * ahead;
 
@@ -885,7 +960,7 @@ public sealed partial class CatMind
     /// <summary>It hangs higher than a cat can ever get, but it can't leave it at that.</summary>
     private IEnumerator<object?> LongFor(Vector2 place, Func<bool> goOn)
     {
-        yield return GoTo(GetStand(place, HighPawAhead).X, Stroll, () => !goOn());
+        yield return GoTo(GetJumpingPlace(place).X, Stroll, () => !goOn());
         yield return LookAt(place, Between(1.5f, 3));
         for (var i = _random.Next(1, 3); i > 0 && goOn(); i--)
         {
@@ -910,16 +985,39 @@ public sealed partial class CatMind
     /// <summary>Climbs up to see how much is missing, and piles up more snow under it.</summary>
     private IEnumerator<object?> BuildTowards(Vector2 place, Func<bool> goOn)
     {
-        AskForRoom(place, 2 * GetPileHeight(place.X) + 32);
+        var site = GetSite(place);
+        AskForRoom(site, 2 * GetPileHeight(site) + 32);
+        _unfinishedPile = (place, _cat.LaneIndex, _beside, _now + Between(60, 180));
         yield return StandUp();
-        yield return GoTo(GetStand(place, HighPawAhead).X, Stroll, () => !goOn());
+        yield return GoTo(GetJumpingPlace(place).X, Stroll, () => !goOn());
         yield return LookAt(place, Between(0.7f, 1.5f));
         if (goOn() && Chance(0.35f))
             yield return JumpUp(HighestJump, place.X);
         // A bit too high, because it gets trampled down.
-        yield return Pile(place.X, Between(12, 30), () => goOn() && GetMissing(place) > -5);
+        yield return Pile(site, Between(12, 30), () => goOn() && GetMissing(place) > -5);
         if (goOn() && Chance(0.35f))
             yield return Rest(Between(4, 14), goOn);
+    }
+
+    /// <summary>Whether the mouse left before a pile was high enough, not long ago, and there is still room for this cat at it.</summary>
+    private bool HasUnfinishedPile => _unfinishedPile is { } pile && _now < pile.Until && _cat.LaneIndex == pile.Hill && !IsBoredWith(pile.Place)
+        && (pile.Beside ?? pile.Place.X) is var site && (IsSideFree(site, -1) || IsSideFree(site, 1));
+
+    /// <summary>The mouse is gone, but maybe it comes back. The cat goes on with the pile for a while, unless something else comes up.</summary>
+    private IEnumerator<object?> FinishPile()
+    {
+        var (place, _, beside, until) = _unfinishedPile!.Value;
+        _beside = beside;
+        if (!IsTooHigh(place) || IsOutOfReach(place))
+        {
+            _unfinishedPile = null;
+            yield break;
+        }
+        var site = GetSite(place);
+        _workplace = site;
+        yield return StandUp();
+        yield return Pile(site, Between(12, 30), () => _now < until && GetMissing(place) > -5);
+        yield return Keep(CatMove.Idle, 8, Between(1, 4));
     }
 
     /// <summary>Sits by the mouse, and keeps an eye on it.</summary>
@@ -1287,9 +1385,30 @@ public sealed partial class CatMind
         var up = MathF.Sqrt(2 * gravity * MathF.Max(rise, 3) * _cat.Pixel);
         // With its paws, a bit in front of it, where the flake is at the highest point.
         var aside = towards is { } x ? Math.Clamp(x - _cat.Position.X - HighPawAhead * _cat.Facing * _cat.Pixel, -12 * _cat.Pixel, 12 * _cat.Pixel) : 0;
-        _cat.Jump(new Vector2(aside * gravity / up, -up));
+        // Step by step, because a cat with a hat has to let go of it on the way.
+        for (var flight = FlyUp(new Vector2(aside * gravity / up, -up), up / gravity); flight.MoveNext();)
+            yield return flight.Current;
+    }
+
+    /// <summary>From the top of a pile at something that hangs next to it. Its paws get there on the way down, or at the highest point if it hangs that high.</summary>
+    private IEnumerator<object?> LeapAt(Vector2 place)
+    {
+        yield return Keep(CatMove.Crouch, 10, Between(0.5f, 1));
+        var gravity = _cat.Lane.Flying.Gravity;
+        var up = MathF.Sqrt(2 * gravity * HighestJump * _cat.Pixel);
+        var rise = Math.Clamp((GetRise(place, _cat.Position.X) - HighPaw) / HighestJump, 0, 1);
+        var seconds = up / gravity * (1 + MathF.Sqrt(1 - rise));
+        var fastest = FarthestLeap / 2 * _cat.Pixel * gravity / up;
+        yield return FlyUp(new Vector2(Math.Clamp((place.X - _cat.Position.X - HighPawAhead * _cat.Facing * _cat.Pixel) / seconds, -fastest, fastest), -up), seconds);
+    }
+
+    /// <summary>Through the air with its paws up.</summary>
+    /// <param name="seconds">When it gets at what it jumps for.</param>
+    private IEnumerator<object?> FlyUp(Vector2 velocity, float seconds)
+    {
+        _cat.Jump(velocity);
         _cat.Kick(0, new Vector2(0, -40), 2);
-        var top = _now + up / gravity;
+        var top = _now + seconds;
         while (_cat.IsInAir)
         {
             // One paw high up when it matters, and then the other.

@@ -20,6 +20,8 @@ public sealed partial class CatMind
     // The pile that it is working on, and at which side of it.
     private float? _workplace;
     private int _workSide;
+    // The top of a pile next to the mouse from where it leaps at it. Null if it goes right under the mouse.
+    private float? _beside;
     private float _crowdedFor;
     private bool _isGoingOut;
     private bool _isLeaving;
@@ -51,7 +53,7 @@ public sealed partial class CatMind
     private void ForgetPlans()
     {
         _room = OwnRoom;
-        _goal = _workplace = null;
+        _goal = _workplace = _beside = null;
         _workSide = 0;
         _isGoingOut = _isLeaving = _hasTurn = _isWaiting = false;
         _visit = null;
@@ -297,17 +299,21 @@ public sealed partial class CatMind
     private IEnumerator<object?> WaitForTurn(Vector2 place, Func<bool> goOn)
     {
         _isWaiting = true;
-        bool IsBuilt() => Neighbours.Any(p => p._hasTurn && p._workplace == place.X);
-        if (IsBuilt() && (IsSideFree(place.X, -1) || IsSideFree(place.X, 1)) && Chance(0.75f * _character.Playful / _character.Lazy))
+        // All of them on the same pile.
+        _beside = Neighbours.FirstOrDefault(p => p._hasTurn && p.IsVisiting(place))?._beside;
+        var site = GetSite(place);
+        bool IsBuilt() => Neighbours.Any(p => p._hasTurn && p._workplace == site);
+        if (IsBuilt() && (IsSideFree(site, -1) || IsSideFree(site, 1)) && Chance(0.75f * _character.Playful / _character.Lazy))
         {
-            _workplace = place.X;
-            yield return Pile(place.X, Between(15, 40), () => goOn() && GetMissing(place) > -5 && IsBuilt());
+            _workplace = site;
+            _unfinishedPile = (place, _cat.LaneIndex, _beside, _now + Between(60, 180));
+            yield return Pile(site, Between(15, 40), () => goOn() && GetMissing(place) > -5 && IsBuilt());
             _workplace = null;
             _workSide = 0;
         }
         else
         {
-            AskForRoom(place, SeatDistance - 4);
+            AskForRoom(site, SeatDistance - 4);
         }
         yield return TakeSeat(place, goOn);
         yield return Rest(Between(5, 15), () => goOn() && IsTaken(place));
@@ -316,8 +322,9 @@ public sealed partial class CatMind
     /// <summary>A free place to look on: at the other side of the mouse, or behind the cat that is busy with it.</summary>
     private IEnumerator<object?> TakeSeat(Vector2 place, Func<bool> goOn)
     {
-        var seat = FindRoom(place.X, 0, SeatDistance);
-        var (here, there) = (MathF.Abs(_cat.Position.X - place.X) / _cat.Pixel, MathF.Abs(seat - place.X) / _cat.Pixel);
+        var site = GetSite(place);
+        var seat = FindRoom(site, 0, SeatDistance);
+        var (here, there) = (MathF.Abs(_cat.Position.X - site) / _cat.Pixel, MathF.Abs(seat - site) / _cat.Pixel);
         // Not for a few steps.
         if (here < SeatDistance || here > there + 16 || !IsFree(_cat.Position.X))
         {
@@ -340,11 +347,11 @@ public sealed partial class CatMind
     }
 
     /// <summary>Gets cats that have nothing to do with the mouse, but lie this close to it, to go and lie somewhere else.</summary>
-    private void AskForRoom(Vector2 place, float room)
+    private void AskForRoom(float place, float room)
     {
         foreach (var other in Neighbours)
         {
-            if (other._visit == null && other._urgency < Urgency.Playful && other.IsStaying && other._cat.MoveSeconds > 0.17f && MathF.Abs(other.Spot - place.X) < room * _cat.Pixel)
+            if (other._visit == null && other._urgency < Urgency.Playful && other.IsStaying && other._cat.MoveSeconds > 0.17f && MathF.Abs(other.Spot - place) < room * _cat.Pixel)
                 other.Begin(other.MoveOver, Urgency.Curious);
         }
     }

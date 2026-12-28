@@ -37,6 +37,10 @@ public sealed class SnowPack
     private const float Firmest = 6;
     private const float FirmSeconds = 400;
     private const int FirmReach = 6;
+    // Snow that is this much firmer than the place that gives way stays where it is.
+    private const float FirmLead = 1;
+    // From here on it is the middle of a pile that cats worked on.
+    private const float WellPacked = 2;
     // How fast a shift comes to rest, per second.
     private const float SlideRate = 4;
 
@@ -217,6 +221,9 @@ public sealed class SnowPack
         for (var column = 0; column < Columns && firmness.Count == Columns; column++)
             _firmness[column] = Math.Clamp(firmness[column], 0, Firmest);
     }
+
+    /// <summary>Whether cats have packed the snow in this column well: the middle of a pile that they made.</summary>
+    public bool IsPacked(int column) => _firmness[column] > WellPacked;
 
     /// <summary>The column at this X, or the nearest one.</summary>
     public int GetColumn(float x) => Math.Clamp((int)MathF.Floor((x - _left) / _spacing), 0, Columns - 1);
@@ -646,12 +653,15 @@ public sealed class SnowPack
     /// Lets the snow around a column come loose. It slides down until the slope is gentle, taking
     /// along the snow it runs into, and part of it vanishes on the way. No flake ever ends up higher.
     /// Firm snow stays where it is and only catches what slides onto it, unless it gives way itself.
+    /// Then the snow around it that is about as firm goes too, but the loose edge of a pile doesn't
+    /// take the middle along.
     /// </summary>
     private void LetGo(int middle, int half)
     {
+        var firmest = _firmness[middle] + FirmLead;
         for (var side = -1; side <= 1; side += 2)
         {
-            for (var column = middle; column >= 0 && column < Columns && IsFirm(column); column += side)
+            for (var column = middle; column >= 0 && column < Columns && IsFirm(column) && _firmness[column] <= firmest; column += side)
                 _firmness[column] = column == middle && side < 0 ? _firmness[column] : 0;
         }
 

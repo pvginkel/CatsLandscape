@@ -194,13 +194,13 @@ A slow or resting mouse is also what gets their attention:
 | Disappears deep in the snow | They listen at the last bump and dig there |
 | Rests on the screen for a few seconds | One cat notices, then others. They walk or run towards it. Cats on another hill walk out of the picture and come in on the hill of the mouse |
 | Hangs within reach | They stand up, bat at it and jump |
-| **Hangs too high** | They push snow into a pile under it, climb up and try again. If it is still too high, they make the pile bigger |
-| Stays there | The pile keeps growing, slowly. Reaching it can take 20 minutes, with breaks to wash, nap or argue |
-| Moves away halfway | An offended look at the pile. They start again somewhere else, or play on the pile they made |
+| **Hangs too high** | They push snow into a pile under it, climb up and try again. If it is still too high, they make the pile bigger. If there is a pile close by that they made before, they go on with that one, and leap at the mouse from its top, up to 60 cat pixels to the side |
+| Stays there | The pile keeps growing. Reaching it mostly takes one to four minutes, with breaks to wash or argue |
+| Moves away halfway | An offended look at the pile. One or two of them go on with it for one to three minutes, unless something else comes up. If the mouse comes back there, the pile is a good start |
 | Fast gust | Ears flat, a shake, an offended look |
 
 - The pile is made of the flakes that are really there, so cats have to fetch snow from further away as it grows. New snow keeps falling on it too.
-- Loose snow can't be piled steeper than the grid allows. Cats can press snow down so it holds, which is also what a snowman needs.
+- Loose snow can't be piled steeper than the grid allows. Cats can press snow down so it holds, which is also what a snowman needs. When the loose edge of a pile gives way, the firmer middle stays. A pile that nobody works on any more holds for five to eight minutes.
 - Everything works on everything: you move the snow, the snow moves the cats, and the cats move the snow and chase you.
 - When the snow shifts, cats feel it under their feet: they stop, ears up, look down, and a nervous one jumps away.
 - This only happens while the mouse is over the bare desktop. Over another program, or on another monitor, the cats ignore it.

@@ -34,7 +34,7 @@ The cats and the snow react when the mouse is over the bare desktop:
 
 - **Move it fast** for a light breeze in the falling snow. A playful cat may chase it.
 - **Move it slowly through the snow** to push flakes along. Going back and forth builds or flattens a pile. Cats stalk the moving bump and dive in after it.
-- **Let it rest** and after a few seconds the cats come to have a look. They bat at it and jump. If it hangs too high, they push snow into a pile until they can reach it, even if that takes 20 minutes.
+- **Let it rest** and after a few seconds the cats come to have a look. They bat at it and jump. If it hangs too high, they push snow into a pile until they can reach it, which mostly takes a few minutes. If you move away, they go on with it for a while.
 
 In this picture the mouse hangs above the pile. The cursor itself isn't drawn.
 
