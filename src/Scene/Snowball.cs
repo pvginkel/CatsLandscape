@@ -74,6 +74,8 @@ public sealed class Snowball
     // Up to this part of its radius it is flat enough for snow to stay on it. Beside the ball on top of it snow also stays on a steeper part.
     private const float FlatPart = 0.72f;
     private const float ShoulderPart = 0.9f;
+    // The top of a hat is flat over six cat pixels: room for the middle column and one to both sides. The next one would hang half over the edge.
+    private const int LastOnHat = 1;
     // About as fast as snow falls, in cat pixels per second.
     private const float SlipSpeed = 15;
     // This far next to it a flake no longer touches it, in cat pixels.
@@ -551,8 +553,9 @@ public sealed class Snowball
             if (layers >= least || layers >= GetMostLayers(next))
                 continue;
             // Beside a steep part it stays where it comes past a free place. It never goes up to one, apart from what it fell too far in this step.
+            // On a hat that is less, because what was in the air where a cat puts it on is inside it.
             var down = GetPlaceOnTop(next, layers).Y - place.Y;
-            if ((hasLanded || (next == column || isTooSteep) && down <= 0) && down >= (next == column ? -4 : -1))
+            if ((hasLanded || (next == column || isTooSteep) && down <= 0) && down >= (next == column && !HasHat ? -4 : -1))
                 (best, least) = (next, layers);
         }
         if (least == int.MaxValue)
@@ -564,10 +567,8 @@ public sealed class Snowball
     /// <summary>How many flakes a column has room for. The snow gets thinner towards both sides, and there is none where another ball of a snowman is.</summary>
     private int GetMostLayers(int column)
     {
-        if (HasHat)
-            return 0;
         var (above, lifted) = (Snowman?.GetBallOn(this), Snowman?.Lifted);
-        var last = (int)((above == null ? FlatPart : ShoulderPart) * HalfWidth / 2);
+        var last = HasHat ? LastOnHat : (int)((above == null ? FlatPart : ShoulderPart) * HalfWidth / 2);
         // At most one cat pixel under the side of the ball on top of it.
         if (above != null && 2 * Math.Abs(column) < above.HalfWidth - 1)
             return 0;
@@ -615,8 +616,8 @@ public sealed class Snowball
         }
     }
 
-    /// <summary>All snow on it comes off.</summary>
-    private void LoseSnow()
+    /// <summary>All snow on it comes off. Its snowman does this before it puts on or loses a hat, so that the snow starts from where it lies.</summary>
+    public void LoseSnow()
     {
         for (var i = _onTop.Count - 1; i >= 0; i--)
         {

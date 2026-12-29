@@ -176,6 +176,7 @@ public sealed class Snowman
         if (_balls.Count < Sizes.Length || Hat != null || _breaksWith != null)
             return false;
         _lane.Hats.Remove(hat);
+        _balls[^1].LoseSnow();
         Hat = hat;
         Touch();
         return true;
@@ -344,6 +345,9 @@ public sealed class Snowman
     {
         if (Hat is not { } hat)
             return;
+        // When the head has sunk away its snow is gone already.
+        if (_balls.Count == Sizes.Length)
+            _balls[^1].LoseSnow();
         Hat = null;
         _lane.Hats.Add(hat);
         hat.Throw(velocity);
