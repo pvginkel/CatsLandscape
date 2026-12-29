@@ -109,6 +109,7 @@ public sealed partial class CatMind
 
         Notice(dt);
         FeelCrowded(dt);
+        FeelBed();
         HoldBall();
 
         // Routines that turn out to have nothing to do must not keep us here.
@@ -140,6 +141,12 @@ public sealed partial class CatMind
         ForgetPlans();
         _doing.Clear();
         _doing.Push(routine());
+        // Whatever it is going to do, it isn't on the back of another cat.
+        if (_cat.Below != null)
+        {
+            _isGettingDown = true;
+            _doing.Push(GetDown());
+        }
         _urgency = urgency;
         Activity = routine.Method.Name;
     }
@@ -220,7 +227,8 @@ public sealed partial class CatMind
         var snow = _cat.Lane.Snow;
         var column = snow.GetColumn(_cat.Position.X);
         var layers = snow.GetLayers(column);
-        var isNew = _shiftLane == _cat.Lane && _shiftsSeen != snow.ShiftCount && column >= snow.LastShift.From && column <= snow.LastShift.To;
+        // On top of another cat it only feels what that one does.
+        var isNew = _cat.Below == null && _shiftLane == _cat.Lane && _shiftsSeen != snow.ShiftCount && column >= snow.LastShift.From && column <= snow.LastShift.To;
         var sunk = _layersSeen - layers;
         (_shiftLane, _shiftsSeen, _layersSeen) = (_cat.Lane, snow.ShiftCount, layers);
         if (isNew && _urgency != Urgency.Alarmed)
@@ -235,7 +243,8 @@ public sealed partial class CatMind
             BeginAtPlace(SlideDown);
             return;
         }
-        if (_now < _feelAgain || IsAsleep && Chance(0.8f))
+        // With another one on top of it, it hardly wakes up for that.
+        if (_now < _feelAgain || IsAsleep && Chance(_cat.Above != null ? 0.95f : 0.8f))
             return;
         _feelAgain = _now + Between(40, 120);
         BeginAtPlace(Chance(0.3f) ? Startle : LookDown);
@@ -287,6 +296,8 @@ public sealed partial class CatMind
             _playFrom = _now + Between(70, 210) * (1.5f - _energy) / _character.Playful;
 
         var (playful, lazy, curious, grumpy, _) = _character;
+        var (isTired, back) = (IsTired, IsTired ? FindBack() : null);
+        var company = 16 * (1.1f - _energy) * lazy / grumpy;
         // Somebody has to stay.
         var mayGoOut = _scene.Cats.Count == 1 || Others.Any(p => !p._isGoingOut);
         (Func<IEnumerator<object?>> Routine, float Weight)[] options = _playsLeft > 0
@@ -308,7 +319,8 @@ public sealed partial class CatMind
                 (Wander, 3 / lazy),
                 (SitAndWatch, 3 * curious),
                 (Nap, 4 * (1.1f - _energy) * lazy),
-                (SleepAgainst, IsTired && FindBed() != null ? 16 * (1.1f - _energy) * lazy / grumpy : 0),
+                (SleepAgainst, isTired && FindBed() != null ? company * (back != null ? 1 - OnTopShare : 1) : 0),
+                (SleepOnTop, back != null ? company * (back._cat.Below == null ? OnTopShare : ThirdShare) : 0),
                 (StretchOut, 0.4f),
                 (CallOut, 0.3f * grumpy),
                 (GoOut, mayGoOut ? 1.6f / lazy : 0),
@@ -1357,19 +1369,28 @@ public sealed partial class CatMind
     {
         var (left, right) = _cat.GetWalkingRoom();
         x = Math.Clamp(x, left, right);
-        _cat.Jump(_cat.Lane.Flying.AimAt(_cat.Position, new Vector2(x, _cat.GetGround(x).Y), rise * _cat.Pixel));
         _cat.Kick(0, new Vector2(-_cat.Facing * 20, -40), 2);
+        _cat.Jump(_cat.Lane.Flying.AimAt(_cat.Position, new Vector2(x, _cat.GetGround(x).Y), rise * _cat.Pixel));
+        yield return isDive ? Fly() : Land();
+    }
+
+    /// <summary>Stretched out, until it is down.</summary>
+    private IEnumerator<object?> Fly()
+    {
         var start = _now;
         while (_cat.IsInAir)
         {
             _cat.Pose(CatMove.Leap, _now - start < 0.08f ? 0 : _cat.Velocity.Y < 60 * _cat.Pixel ? 1 : 2);
             yield return null;
         }
-        if (isDive)
-            yield break;
+    }
+
+    /// <summary>The rest of a leap: front paws first, and the hind ones follow.</summary>
+    private IEnumerator<object?> Land()
+    {
+        yield return Fly();
         _cat.Kick(5, new Vector2(35, -45), 2);
         _cat.Kick(-5, new Vector2(-35, -45), 2);
-        // Front paws first, and the hind ones follow.
         _cat.Pose(CatMove.Run, 5);
         yield return Wait(0.07f);
         _cat.Pose(CatMove.Run, 6);

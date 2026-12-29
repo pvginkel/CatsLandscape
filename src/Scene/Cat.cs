@@ -29,6 +29,10 @@ public sealed class Cat
     private const float PushSpeed = 25;
     // While it stands still, in cat pixels per second.
     private const float FastestRise = 15;
+    // How far below the top of the snow it can get in the step in which it lands, in cat pixels.
+    private const float DeepestLanding = 3;
+    // How deep a cat that lies on another one sinks into its back, so that there is no gap between them.
+    private const int SinkInBack = 1;
 
     /// <summary>A flake that found no room on its back and slides off.</summary>
     private struct Slipping
@@ -55,6 +59,10 @@ public sealed class Cat
     private float _wantedSlope;
     private float _shownSlope;
     private int _stepped = -1;
+    // The cat that it jumps at, to land on its back.
+    private Cat? _onto;
+    // Where it is on the back of another cat, from the place of that one: in whole pixels, so that they are on one grid.
+    private (int Across, int Up) _seat;
 
     /// <param name="look">Which of the cats in the sheet it is.</param>
     /// <param name="lane">The hill where it comes walking in.</param>
@@ -93,6 +101,12 @@ public sealed class Cat
     public float Speed { get; private set; }
     public float Slope { get; private set; }
     public bool IsInAir { get; private set; }
+    /// <summary>The cat that it stands or lies on. Null on the snow.</summary>
+    public Cat? Below { get; private set; }
+    /// <summary>The cat that stands or lies on this one.</summary>
+    public Cat? Above { get; private set; }
+    /// <summary>The cat that it is drawn in front of: the one below it, and also on the way there and down again.</summary>
+    public Cat? Backdrop { get; private set; }
     /// <summary>How far its nose points down.</summary>
     public float Lean { get; set; }
     /// <summary>How far it stays away from the edges of the picture, in cat pixels.</summary>
@@ -154,11 +168,70 @@ public sealed class Cat
     /// <summary>How far it gets per frame, so that its paws stay in place on the snow. Faster steps are a bit longer.</summary>
     public static float GetStride(float speed) => speed > 60 ? 4.6f : 1.1f + 0.015f * speed;
 
-    public void Jump(Vector2 velocity)
+    /// <param name="onto">The cat that it wants to land on, if that one keeps still. Otherwise it lands on the snow.</param>
+    /// <param name="across">How far to the right of the middle of that cat, in cat pixels.</param>
+    public void Jump(Vector2 velocity, Cat? onto = null, int across = 0)
     {
         Stop();
+        LetGo();
+        _onto = onto;
+        if (onto != null)
+            (Backdrop, _seat) = (onto, (across, onto.GetSeatHeight()));
         Velocity = velocity;
         IsInAir = true;
+    }
+
+    /// <summary>Where another cat gets when it lands on the back of this one.</summary>
+    /// <param name="across">How far to the right of its middle, in cat pixels.</param>
+    public Vector2 GetSeat(int across) => GetPlaceOn((across, GetSeatHeight()));
+
+    /// <summary>Keeps it at its place on the cat below, that moves along with the snow. When that one doesn't lie or stand still any more, it falls.</summary>
+    public void StayOnTop()
+    {
+        if (Below is not { } below)
+            return;
+        if (Speed != 0 || below.Speed != 0 || below.IsInAir || below.LaneIndex != LaneIndex)
+        {
+            Jump(Vector2.Zero);
+            Mind.FeelFall();
+            return;
+        }
+        // Both on the same slope, or there would be gaps between them.
+        (Slope, _shownSlope) = (below.Slope, below._shownSlope);
+        Position = below.GetPlaceOn(_seat);
+    }
+
+    // On a slope rather a bit too deep than too high.
+    private Vector2 GetPlaceOn((int Across, int Up) seat) => Position + GetOffset(seat);
+
+    private Vector2 GetOffset((int Across, int Up) seat) => new Vector2(seat.Across, MathF.Ceiling(_shownSlope * seat.Across) - seat.Up) * Pixel;
+
+    /// <summary>How high its back is for another cat, not counting how that moves up and down with its breath.</summary>
+    private int GetSeatHeight()
+    {
+        var (frame, height) = (Move == CatMove.Sleep ? 0 : Frame, 0);
+        for (var i = -2; i < 2; i++)
+            height = Math.Max(height, CatArt.GetHeight(_look, Move, frame, CatArt.Width / 2 + i));
+        return Math.Max(0, height - SinkInBack);
+    }
+
+    /// <summary>Whether it landed on the back of the cat that it jumped at.</summary>
+    private bool TryLandOnCat()
+    {
+        if (_onto is not { Speed: 0, IsInAir: false, Above: null } other || other.LaneIndex != LaneIndex)
+            return false;
+        var place = other.GetPlaceOn(_seat);
+        if (Position.Y < place.Y || MathF.Abs(Position.X - place.X) > 6 * Pixel)
+            return false;
+        (Below, other.Above, _onto) = (other, this, null);
+        return true;
+    }
+
+    private void LetGo()
+    {
+        if (Below != null)
+            Below.Above = null;
+        Below = null;
     }
 
     /// <summary>Lets it walk on until it is out of the picture.</summary>
@@ -168,6 +241,8 @@ public sealed class Cat
     /// <param name="side">-1 for the left edge, 1 for the right one.</param>
     public void ComeBack(int lane, int side)
     {
+        LetGo();
+        _onto = Backdrop = null;
         LaneIndex = lane;
         var x = side < 0 ? -Unseen * Pixel : _scene.Width + Unseen * Pixel;
         Position = new Vector2(x, GetGround(x).Y);
@@ -206,17 +281,25 @@ public sealed class Cat
             Position = new Vector2(x, Position.Y + Velocity.Y * dt);
             _wantedSlope = Velocity.Y / MathF.Max(MathF.Abs(Velocity.X), 60 * Pixel) * Facing;
             var ground = GetGround(Position.X).Y;
-            if (Velocity.Y > 0 && Position.Y >= ground)
+            if (Velocity.Y > 0 && TryLandOnCat())
             {
-                Position = Position with { Y = ground };
                 IsInAir = false;
             }
+            else if (Velocity.Y > 0 && Position.Y >= ground)
+            {
+                // Deeper than that it is in snow that came up there meanwhile. That doesn't throw it up either: it works its way out.
+                if (Position.Y - ground < DeepestLanding * Pixel)
+                    Position = Position with { Y = ground };
+                IsInAir = false;
+                _onto = Backdrop = null;
+            }
         }
-        else
+        else if (Below == null)
         {
             Walk(dt);
         }
-        Tilt(dt);
+        if (Below == null)
+            Tilt(dt);
         StepOnSnow();
         LoseSnow(dt);
         MoveSlipping(dt);
@@ -292,7 +375,7 @@ public sealed class Cat
         var (before, frame) = (_stepped, isStepping ? Frame : -1);
         _stepped = frame;
         // The paws of a cat that only now begins to walk were already on the snow.
-        if (frame < 0 || before < 0 || frame == before || IsAway)
+        if (frame < 0 || before < 0 || frame == before || IsAway || Below != null)
             return;
         var landings = CatArt.GetLandings(_look, Move, frame);
         var last = -1;
@@ -317,6 +400,9 @@ public sealed class Cat
     /// <param name="velocity">In cat pixels per second.</param>
     public void Kick(float offset, Vector2 velocity, int count)
     {
+        // On another cat it doesn't touch the snow.
+        if (Below != null)
+            return;
         for (var i = 0; i < count; i++)
         {
             var x = Position.X + (offset + 3 * (_random.NextSingle() - 0.5f)) * Pixel;
@@ -373,6 +459,9 @@ public sealed class Cat
     public bool TryCatch(Vector2 position, int size, int side = 0)
     {
         if (IsInAir || MathF.Abs(position.X - Position.X) > (CatArt.Width / 2 + 2) * Pixel)
+            return false;
+        // What comes in under it is for the cat that it lies on, or for the snow.
+        if (Below != null && position.Y > Position.Y + _shownSlope * (position.X - Position.X))
             return false;
         if (Speed != 0)
             return TryCatchWalking(position, size);
@@ -458,8 +547,11 @@ public sealed class Cat
         }
     }
 
+    /// <summary>Its place in whole pixels of the screen. A cat on another one is drawn at whole cat pixels from that one.</summary>
+    private Vector2 DrawnAt => Below is { } below ? below.DrawnAt + below.GetOffset(_seat) : new Vector2(MathF.Round(Position.X), MathF.Round(Position.Y));
+
     public Sprite ToSprite() =>
-        new(MathF.Round(Position.X), MathF.Round(Position.Y) - Raised, Pixel, _shownSlope, Drawing.Frame, CatArt.GetRow(_look, Drawing.Move), Facing, Lane.Mix(0.72f, 1));
+        new(DrawnAt.X, DrawnAt.Y - Raised, Pixel, _shownSlope, Drawing.Frame, CatArt.GetRow(_look, Drawing.Move), Facing, Lane.Mix(0.72f, 1));
 
     public int WriteDots(Span<Dot> target, Func<Vector2, int, Dot> toDot)
     {
@@ -496,8 +588,11 @@ public sealed class Cat
     private bool HasBack(int column) => GetBack(column) >= 3;
 
     /// <summary>The tail and the legs of a cat that walks go up and down too much, and so does the head of one that washes.</summary>
-    private bool CanHoldSnow(int column) => HasBack(column)
+    private bool CanHoldSnow(int column) => HasBack(column) && !IsUnderAnother(column)
         && (Move is not (CatMove.Walk or CatMove.Wash or CatMove.WashBelly or CatMove.Itch or CatMove.Bat) || CatArt.IsLevel(_look, Move, column));
+
+    /// <summary>Whether another cat lies or stands on this part of its back. The snow that was there gets pushed off.</summary>
+    private bool IsUnderAnother(int column) => Above?.Covers(Position.X + Facing * (2 * column + 1 - CatArt.Width / 2) * Pixel) == true;
 
     private int CountOnBack(int column)
     {

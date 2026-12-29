@@ -60,6 +60,7 @@ public sealed partial class CatMind
         _visitHill = null;
         _game = null;
         _against = null;
+        _isOnTop = _isGettingDown = false;
         _ball = null;
         _job = Job.None;
         _isInPlace = false;

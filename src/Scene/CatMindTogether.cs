@@ -2,7 +2,7 @@ using System.Numerics;
 
 namespace CatsLandscape.Scene;
 
-// What the cats do with each other: they chase and surprise each other, and sleep in a heap.
+// What the cats do with each other: they chase and surprise each other, and sleep against and on top of each other.
 public sealed partial class CatMind
 {
     private enum Stage
@@ -43,16 +43,29 @@ public sealed partial class CatMind
     private const float HeadOnTop = 15;
     private const float HeadBehind = 19;
     private const int LargestHeap = 3;
+    // Of the cats that could lie against a sleeping one or on top of it, how many choose its back. Where the snow is too steep they
+    // can only lie against it, so that in the end about two out of three lie on top. And how eager they are, on the same scale, to
+    // be the third one on top of two others.
+    private const float OnTopShare = 0.75f;
+    private const float ThirdShare = 1.7f;
+    // Any steeper and the one on top would slide off, or the third one.
+    private const float SteepestBed = 0.33f;
+    private const float SteepestPile = 0.25f;
+    // From the middle of a sleeping cat to where another one hops on its back, and to where it gets down again.
+    private const float HopFrom = 22;
+    private const float HopTo = 28;
 
     private Game? _game;
     private float _togetherAgain;
-    // The sleeping cat that it lies against.
+    // The sleeping cat that it lies against or on top of, or is on its way to.
     private CatMind? _against;
+    private bool _isOnTop;
+    private bool _isGettingDown;
     private float _sleepUntil;
 
     /// <summary>The one it plays with, as long as both of them do.</summary>
     private CatMind? Friend => _game == null ? null : FindNeighbour(static (other, me) => other._game == me._game);
-    private bool IsInHeap => _against != null || FindNeighbour(static (other, me) => other._against == me) != null;
+    private bool IsInHeap => _against != null || _cat.Below != null || _cat.Above != null || FindNeighbour(static (other, me) => other._against == me) != null;
     /// <summary>Whether snow that slides off it can end up behind it, because another cat lies right next to it.</summary>
     public bool IsHeaped => _cat.IsResting && IsInHeap;
 
@@ -68,7 +81,21 @@ public sealed partial class CatMind
         return null;
     }
 
-    private bool IsHeapedWith(CatMind other) => _against == other || other._against == this;
+    private bool IsHeapedWith(CatMind other) => _against == other || other._against == this || IsPiledWith(other);
+    /// <summary>Whether the two are on top of each other, also with another one in between.</summary>
+    private bool IsPiledWith(CatMind other) => (Bed != null || other.Bed != null) && Lowest == other.Lowest;
+    /// <summary>The cat that it lies on, or is going to lie on.</summary>
+    private CatMind? Bed => _cat.Below?.Mind ?? (_isOnTop ? _against : null);
+    private CatMind Lowest
+    {
+        get
+        {
+            var one = this;
+            for (var i = 1; i < LargestHeap && one.Bed is { } bed; i++)
+                one = bed;
+            return one;
+        }
+    }
     private float GetGap(CatMind other) => MathF.Abs(other._cat.Position.X - _cat.Position.X) / _cat.Pixel;
     /// <summary>Which way another cat is: 1 to the right, -1 to the left.</summary>
     private int GetSide(CatMind other) => other._cat.Position.X == _cat.Position.X ? _cat.Facing : MathF.Sign(other._cat.Position.X - _cat.Position.X);
@@ -448,7 +475,8 @@ public sealed partial class CatMind
     {
         foreach (var other in Neighbours.Where(p => p.IsAsleep && GetGap(p) < 350).OrderBy(GetGap))
         {
-            if (CountHeap(other) >= LargestHeap)
+            // Not against a pile: whoever gets down needs the room beside it.
+            if (CountHeap(other) >= LargestHeap || other.Bed != null || FindOnTop(other) != null)
                 continue;
             var nearest = GetSide(other) * -1;
             foreach (var side in (ReadOnlySpan<int>)[nearest, -nearest])
@@ -513,10 +541,170 @@ public sealed partial class CatMind
     private IEnumerator<object?> GetUp()
     {
         yield return Keep(CatMove.Loaf, 0.9f, Between(1, 3));
-        yield return StandUp();
+        // The one on top of it is awake now as well, and gets down first.
+        for (var until = _now + 4; _now < until && _cat.Above != null;)
+            yield return null;
+        yield return _cat.Below != null ? GetDown() : StandUp();
         _against = null;
         yield return MakeRoom();
         yield return StretchOut();
+    }
+
+    #endregion
+
+    #region Sleeping on top of each other
+
+    /// <summary>The cat on top of another one, or on its way there.</summary>
+    private CatMind? FindOnTop(CatMind bed)
+    {
+        foreach (var other in Neighbours)
+        {
+            if (other.Bed == bed)
+                return other;
+        }
+        return null;
+    }
+
+    /// <summary>A sleeping cat on this hill with room on its back. It doesn't lie on a steep place, and nobody lies against it.</summary>
+    private CatMind? FindBack()
+    {
+        foreach (var other in Neighbours.Where(p => p.IsAsleep && GetGap(p) < 350).OrderBy(GetGap))
+        {
+            if (CanLieOn(other) && MathF.Abs(other._cat.Slope) < (other.Bed == null ? SteepestBed : SteepestPile) && FindPlaceBeside(other.Lowest, HopFrom, -GetSide(other)) != null)
+                return other;
+        }
+        return null;
+    }
+
+    private bool CanLieOn(CatMind other) => other.IsAsleep && other._cat.LaneIndex == _cat.LaneIndex && other._cat.Above == null
+        // There may be one more below that one.
+        && other.Bed?.Bed == null && (other.Bed != null || other._against == null) && !Neighbours.Any(p => p._against == other);
+
+    /// <summary>A place on the snow right next to a pile, about as high as the snow under it, without another cat or a snowball.</summary>
+    /// <param name="side">Where to look first: 1 for the right, -1 for the left.</param>
+    private float? FindPlaceBeside(CatMind lowest, float distance, int side)
+    {
+        var (left, right) = _cat.GetWalkingRoom();
+        foreach (var way in (ReadOnlySpan<int>)[side, -side])
+        {
+            var x = lowest._cat.Position.X + way * distance * _cat.Pixel;
+            if (x > left && x < right && CanBeSeen(_cat.LaneIndex, x) && MathF.Abs(_cat.GetGround(x).Y - lowest._cat.Position.Y) < 10 * _cat.Pixel
+                && !Neighbours.Any(p => p != lowest && (p._cat.Below == null || p._goal != null) && MathF.Abs(p.Spot - x) < TooClose * _cat.Pixel)
+                && !_cat.Lane.Balls.All.Any(p => MathF.Abs(p.Position.X - x) < p.Radius + 8 * _cat.Pixel))
+                return x;
+        }
+        return null;
+    }
+
+    /// <summary>With no good place on either side, it gets down where the snow is the lowest.</summary>
+    private float FindWayDown(CatMind lowest)
+    {
+        var (left, right) = _cat.GetWalkingRoom();
+        var (before, after) = (lowest._cat.Position.X - HopTo * _cat.Pixel, lowest._cat.Position.X + HopTo * _cat.Pixel);
+        return after < right && (before < left || _cat.GetGround(after).Y > _cat.GetGround(before).Y) ? after : before;
+    }
+
+    /// <summary>Hops on the back of a sleeping cat and lies down there. That one just sleeps on.</summary>
+    private IEnumerator<object?> SleepOnTop()
+    {
+        if (FindBack() is not { } bed || FindPlaceBeside(bed.Lowest, HopFrom, -GetSide(bed)) is not { } place)
+            yield break;
+        yield return StandUp();
+        (_against, _isOnTop) = (bed, true);
+        bool IsGood() => bed.IsAsleep && bed._cat.Above == null;
+        yield return GoTo(place, Stroll, () => !IsGood());
+        if (!IsGood())
+            yield break;
+        yield return StepTo(place, GetSide(bed));
+        yield return Sniff();
+        yield return Keep(CatMove.Crouch, 10, Between(0.3f, 0.7f));
+        if (!IsGood())
+            yield break;
+
+        // Mostly the other way round, with its head above the tail of the other one, so that both heads can be seen.
+        var isOpposite = Chance(0.7f);
+        var facing = isOpposite ? -bed._cat.Facing : bed._cat.Facing;
+        var across = bed._cat.Facing * (isOpposite ? _random.Next(2, 5) : -4);
+        _cat.Kick(0, new Vector2(-_cat.Facing * 20, -40), 1);
+        _cat.Jump(_cat.Lane.Flying.AimAt(_cat.Position, bed._cat.GetSeat(across), Between(4, 6) * _cat.Pixel), bed._cat, across);
+        yield return Land();
+        // That one is gone, and it is in the snow now.
+        if (_cat.Below == null)
+            yield break;
+        yield return Keep(CatMove.Idle, 8, Between(0.3f, 1));
+        yield return TurnTo(_cat.Position.X + 10 * facing * _cat.Pixel);
+        yield return LieDown();
+        yield return Keep(CatMove.Loaf, 0.9f, Between(2, 6));
+
+        // Shorter than alone, because the one below sleeps longer for it: mostly the upper one is the first to wake up.
+        // Together they sleep about as much as two cats that nap by themselves.
+        var seconds = Between(35, 90) * Math.Clamp(_character.Lazy, 0.6f, 1.4f);
+        var longer = Chance(0.85f) ? seconds + Between(3, 12) : Between(20, 60);
+        for (var one = bed; one != null; one = one.Bed)
+            one._sleepUntil = MathF.Max(one._sleepUntil, _now + longer);
+        yield return Sleep(seconds);
+        yield return GetUp();
+    }
+
+    /// <summary>The cat under it is awake. Then so is this one, and it gets down.</summary>
+    private void FeelBed()
+    {
+        if (!_isGettingDown && _cat.Below is { Mind.IsAsleep: false })
+            Begin(LoseBed, Urgency.Curious);
+    }
+
+    /// <summary>The cat under it woke up and was gone at once, before this one could feel it.</summary>
+    public void FeelFall()
+    {
+        if (!_isGettingDown)
+            Begin(LoseBed, Urgency.Curious);
+    }
+
+    /// <summary>By now it got down from the other one, or it still falls.</summary>
+    private IEnumerator<object?> LoseBed()
+    {
+        if (_cat.IsInAir)
+            yield return Land();
+        yield return MakeRoom();
+        if (_cat.SnowOnBack > 1)
+            yield return ShakeSnow();
+        yield return Keep(CatMove.Idle, 8, Between(0.5f, 1.5f));
+    }
+
+    /// <summary>From the back of another cat to the snow beside it. At its ease, unless that one is getting up already.</summary>
+    private IEnumerator<object?> GetDown()
+    {
+        _isGettingDown = true;
+        bool IsRushed() => _urgency > Urgency.Curious || _cat.Below is not { Mind.IsLying: true };
+        // The one on top of it goes first.
+        for (var until = _now + 3; _now < until && _cat.Above != null && !IsRushed();)
+            yield return null;
+        if (!IsRushed())
+        {
+            yield return StandUp();
+        }
+        else if (IsLying || _cat.Move == CatMove.LieDown)
+        {
+            _cat.Pose(CatMove.LieDown, 3);
+            yield return Wait(0.05f);
+        }
+        if (_cat.Below?.Mind is not { } bed)
+        {
+            // Too late, that one walked off from under it.
+            yield return Land();
+        }
+        else
+        {
+            var side = _cat.Position.X < bed.Lowest._cat.Position.X ? -1 : 1;
+            var place = FindPlaceBeside(bed.Lowest, HopTo, side) ?? FindPlaceBeside(bed.Lowest, HopTo + 12, side) ?? FindWayDown(bed.Lowest);
+            _goal = place;
+            if (!IsRushed())
+                yield return TurnTo(place);
+            yield return _cat.Below != null ? Leap(place, Between(2, 4)) : Land();
+            _goal = null;
+        }
+        _against = null;
+        _isOnTop = _isGettingDown = false;
     }
 
     #endregion
