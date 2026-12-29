@@ -48,6 +48,7 @@ public sealed class Snowballs(Lane lane, Random random)
     }
 
     public void Add(Snowball ball) => _balls.Add(ball);
+    public void Remove(Snowball ball) => _balls.Remove(ball);
 
     /// <summary>Draws a ball in front of the others.</summary>
     public void BringToFront(Snowball ball)
@@ -127,9 +128,10 @@ public sealed class Snowballs(Lane lane, Random random)
     }
 
     /// <summary>All but those that stand in a snowman.</summary>
-    public IReadOnlyList<SavedBall> GetLoose()
+    /// <param name="except">One that is on its way to another hill.</param>
+    public IReadOnlyList<SavedBall> GetLoose(Snowball? except = null)
     {
-        var loose = _balls.Where(p => p.Snowman == null).Select(p => p.ToSaved());
+        var loose = _balls.Where(p => p.Snowman == null && p != except).Select(p => p.ToSaved());
         return Snowman?.GetSavedLifted() is { } lifted ? [.. loose, lifted] : [.. loose];
     }
 

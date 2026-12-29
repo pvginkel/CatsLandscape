@@ -4,7 +4,7 @@ namespace CatsLandscape.Scene;
 /// The snowman that the cats build together: on which hill, at which place, with which balls, and who
 /// works on it. There is only one at a time. What is done stays done, also when other cats go on with it.
 /// </summary>
-public sealed class SnowmanPlan
+public sealed partial class SnowmanPlan
 {
     /// <summary>In cat pixels. Cats that don't work on it don't sit or play this close to it.</summary>
     public const float WorkRoom = 45;
@@ -131,7 +131,7 @@ public sealed class SnowmanPlan
     }
 
     /// <summary>Whether a ball is large enough.</summary>
-    public bool IsLargeEnough(int number) => _balls[number] is { IsGone: false } ball && ball.Count >= Enough[number];
+    public bool IsLargeEnough(int number) => !IsOnItsWay(number) && _balls[number] is { IsGone: false } ball && ball.Count >= Enough[number];
 
     /// <summary>Something didn't work out. After a lot of that they leave it.</summary>
     public void Fail()
@@ -143,6 +143,7 @@ public sealed class SnowmanPlan
     public void Update(float dt)
     {
         _clock += dt;
+        UpdateBrought();
         var snowman = _scene.Snowman;
         // One that was finished isn't built again while it falls apart or sinks away.
         if (snowman is { IsFinished: true })
@@ -177,6 +178,7 @@ public sealed class SnowmanPlan
         _lookedAtIt.Clear();
         Array.Clear(_balls);
         (_failures, _stuckCount, _most, _standstill, _lastProgress, _nextWorker, _finishedAt) = (0, 0, 0, 0, _now, _now, float.MaxValue);
+        (_broughtCount, _lookForBall) = (0, _now);
         Stands = PickStands();
         SortBalls(_scene.Lanes[hill]);
         _duration = Between(12, 17) * 60;
@@ -202,7 +204,7 @@ public sealed class SnowmanPlan
     /// <summary>How much of the work is done, from 0 to 1.</summary>
     private float GetPartDone()
     {
-        float GetSize(int number) => MathF.Min(1, (_balls[number]?.Count ?? 0) / (float)Enough[number]);
+        float GetSize(int number) => MathF.Min(1, CountIn(number) / (float)Enough[number]);
         return Stacked switch
         {
             0 => 0.3f * GetSize(0),
@@ -211,6 +213,9 @@ public sealed class SnowmanPlan
             _ => 0.9f
         };
     }
+
+    /// <summary>The flakes in a ball. One that is still on its way doesn't count yet.</summary>
+    private int CountIn(int number) => IsOnItsWay(number) ? 0 : _balls[number]?.Count ?? 0;
 
     private void Go(int hill, float dt)
     {
@@ -223,7 +228,9 @@ public sealed class SnowmanPlan
         foreach (var ball in _balls)
             ball?.Touch();
 
-        var done = 1000 * Stacked + _balls.Skip(Stacked).Sum(p => p?.Count ?? 0) + (Snowman is { HasFace: true } ? 1000 : 0) + (IsFinished ? 1000 : 0);
+        var done = 1000 * Stacked + (Snowman is { HasFace: true } ? 1000 : 0) + (IsFinished ? 1000 : 0);
+        for (var i = Stacked; i < _balls.Length; i++)
+            done += CountIn(i);
         if (done > _most)
             (_most, _failures, _standstill, _lastProgress) = (done, 0, 0, _now);
         else if (_workers.Any(p => p.IsAtWork))
@@ -252,7 +259,7 @@ public sealed class SnowmanPlan
         {
             if (i < stacked)
                 _balls[i] = Snowman!.Balls[i];
-            else if (_balls[i] is { } ball && (!lane.Balls.All.Contains(ball) || ball.Count > Snowman.GetSize(i)!.Value.Most))
+            else if (_balls[i] is { } ball && !IsOnItsWay(i) && (!lane.Balls.All.Contains(ball) || ball.Count > Snowman.GetSize(i)!.Value.Most))
                 _balls[i] = null;
         }
         if (stacked > 0)
@@ -285,21 +292,43 @@ public sealed class SnowmanPlan
 
     private void FindWorkers(int hill)
     {
-        _workers.RemoveAll(p => !p.CanStillBuildOn(hill));
-        if (_workers.Count >= MostWorkers || _now < _nextWorker)
+        // One that looks up from its ball goes on with it in a moment.
+        _workers.RemoveAll(p => !p.CanStillBuildOn(hill) && Brought?.Cat != p);
+        if (_workers.Count >= MostWorkers)
+            return;
+        if (_now > _lookForBall)
+        {
+            _lookForBall = _now + 1;
+            if (TryBring())
+                return;
+        }
+        if (_now < _nextWorker)
             return;
         var others = _scene.Cats.Select(p => p.Mind).Where(p => !_workers.Contains(p)).ToList();
         var next = PickWorker(others.Where(p => p.CanBuildOn(hill)));
         // Nobody on this hill has time: one comes in from outside, or goes there from another hill.
         if (next == null && _now > _nextWorker + 25)
             next = PickWorker(others.Where(p => p is { IsGone: true, IsFrightened: false })) ?? PickWorker(others.Where(p => p.CanGoAndBuild));
-        if (next == null)
-            return;
-        _workers.Add(next);
-        if (!_builders.Contains(next))
-            _builders.Add(next);
-        _nextWorker = _now + Between(25, 60);
+        if (next != null)
+            AddWorker(next);
     }
+
+    /// <returns>Whether it is one of them now.</returns>
+    private bool AddWorker(CatMind cat)
+    {
+        if (HasWorker(cat))
+            return true;
+        if (_workers.Count >= MostWorkers)
+            return false;
+        _workers.Add(cat);
+        if (!_builders.Contains(cat))
+            _builders.Add(cat);
+        _nextWorker = _now + Between(25, 60);
+        return true;
+    }
+
+    /// <summary>Whether one of them is busy with a ball that isn't there yet.</summary>
+    private bool IsBeingMade(int number) => _workers.Any(p => p.IsMakingBall(number));
 
     /// <summary>Rather one that has worked on it before, and otherwise a playful one.</summary>
     private CatMind? PickWorker(IEnumerable<CatMind> cats) => cats.MaxBy(p => (_builders.Contains(p) ? 3 : 1) * p.Zeal * Between(0.3f, 1));

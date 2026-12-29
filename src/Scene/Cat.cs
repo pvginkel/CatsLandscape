@@ -17,7 +17,7 @@ public sealed class Cat
     private const float Steepest = 0.5f;
     private const float TurnSeconds = 0.1f;
     // How far past the edge of the picture nothing of it can be seen.
-    private const float Unseen = CatArt.Width / 2 + 2;
+    public const float Unseen = CatArt.Width / 2 + 2;
     // Snow on its back is on the same grid as the snow on the ground: two pixels per flake.
     private const int BackColumns = CatArt.Width / 2;
     // About as fast as snow falls, in cat pixels per second.
@@ -243,12 +243,13 @@ public sealed class Cat
 
     /// <summary>Puts a cat that is out of the picture next to another edge, maybe of another hill.</summary>
     /// <param name="side">-1 for the left edge, 1 for the right one.</param>
-    public void ComeBack(int lane, int side)
+    /// <param name="place">The X, if it has to be farther out than usual.</param>
+    public void ComeBack(int lane, int side, float? place = null)
     {
         LetGo();
         _onto = Backdrop = null;
         LaneIndex = lane;
-        var x = side < 0 ? -Unseen * Pixel : _scene.Width + Unseen * Pixel;
+        var x = place ?? (side < 0 ? -Unseen * Pixel : _scene.Width + Unseen * Pixel);
         Position = new Vector2(x, GetGround(x).Y);
         _facing = -side;
         _wantedSlope = Slope = _shownSlope = 0;

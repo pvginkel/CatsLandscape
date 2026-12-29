@@ -276,7 +276,7 @@ public sealed partial class CatMind
     {
         var (left, right) = _cat.GetWalkingRoom();
         if (_cat.Position.X < left || _cat.Position.X > right)
-            return IsGone ? StayAway : ComeIn;
+            return IsGone ? StayAway : Plan.IsBringing(this) ? BringBall : ComeIn;
         if (Plan.HasWorker(this))
             return _last = ChooseWork();
         if (HasUnfinishedBall)

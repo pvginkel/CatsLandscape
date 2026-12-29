@@ -141,7 +141,16 @@ public sealed class SnowScene
     public int FallingCount => _flakes.Sum(p => p.Count);
 
     public SavedSnow GetSnow() =>
-        new(Lanes.Select(p => new SavedLane(p.Shape, p.Snow.GetLying().ToList(), p.Snow.GetFirmness(), p.Balls.GetLoose(), p.Balls.Snowman?.ToSaved())).ToList());
+        new(Lanes.Select((p, i) => new SavedLane(p.Shape, p.Snow.GetLying().ToList(), p.Snow.GetFirmness(), GetLooseBalls(i), p.Balls.Snowman?.ToSaved())).ToList());
+
+    /// <summary>With the one that is on its way to this hill, and without one that is on its way to another hill.</summary>
+    private IReadOnlyList<SavedBall> GetLooseBalls(int lane)
+    {
+        var balls = Lanes[lane].Balls;
+        if (Group.Plan.GetInBetween() is not var (ball, hill, saved))
+            return balls.GetLoose();
+        return hill == lane ? [.. balls.GetLoose(ball), saved] : balls.GetLoose(ball);
+    }
 
     /// <param name="mouse">The mouse position in the scene, or null while it is not over the bare desktop.</param>
     public void Update(float dt, Vector2? mouse)
@@ -157,7 +166,7 @@ public sealed class SnowScene
             Lanes[i].Flying.Update(dt, _tryCatch[i]);
             Lanes[i].Snow.Update(dt);
             Lanes[i].Balls.Update(dt);
-            if (Lanes[i].Balls.HasLostOne)
+            if (Lanes[i].Balls.HasLostOne && !Group.Plan.TakeOut(Lanes[i]))
                 Group.MissBall();
             foreach (var hat in Lanes[i].Hats)
                 hat.Update(dt);
@@ -213,8 +222,8 @@ public sealed class SnowScene
         || (!onlyResting || cat.IsResting) && cat.TryCatch(position, size, side);
 
     /// <summary>Whether there is room for another snowball on a hill. Always for the two that an unfinished snowman still needs.</summary>
-    public bool MayMakeBall(Lane lane) => lane.Balls.LooseCount < Snowballs.Most
-        && (lane.Balls.Snowman is { IsFinished: false } || Lanes.Sum(p => p.Balls.LooseCount) < Snowballs.MostTogether);
+    public bool MayMakeBall(Lane lane) => lane.Balls.LooseCount + (Group.Plan.IsExpectedOn(lane) ? 1 : 0) < Snowballs.Most
+        && (lane.Balls.Snowman is { IsFinished: false } || Lanes.Sum(p => p.Balls.LooseCount) + (Group.Plan.Brought is { IsOutside: true } ? 1 : 0) < Snowballs.MostTogether);
 
     /// <summary>Makes a ball that lies still the lowest one of a snowman. Null if it is too small or too large, if the snow isn't level there, or if there is a snowman already.</summary>
     public Snowman? StartSnowman(Lane lane, Snowball ball) =>
@@ -403,7 +412,7 @@ public sealed class SnowScene
             _pushedTo = MathF.Sign(_mouseVelocity.X);
         var aside = mouse.Y - ball.Position.Y;
         if (_pushedTo != 0)
-            ball.Push(mouse.X + _pushedTo * MathF.Sqrt(MathF.Max(0, ball.Radius * ball.Radius - aside * aside)), _pushedTo);
+            ball.Push(mouse.X + _pushedTo * MathF.Sqrt(MathF.Max(0, ball.Radius * ball.Radius - aside * aside)), _pushedTo, true);
     }
 
     private bool IsTouching(Snowball ball, Vector2 mouse) => Vector2.Distance(ball.Position, mouse) < ball.Radius + 3 * _scale;

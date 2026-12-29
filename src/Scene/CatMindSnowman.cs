@@ -22,7 +22,7 @@ public sealed partial class CatMind
     // From the middle of a snowman to the middle of a cat that stands against it, in cat pixels.
     private const float AgainstIt = 18;
     // A ball that isn't large enough yet stays this far away from the snowman.
-    private const float RollRoom = 46;
+    public const float RollRoom = 46;
     // How high the hat hangs in its mouth when it stands upright with its paws up.
     private const float HatInAir = 14;
 
@@ -55,6 +55,12 @@ public sealed partial class CatMind
     public bool CanGoAndBuild => !IsGone && !_cat.IsAway && _urgency == Urgency.None && this is { IsLying: false, IsInHeap: false, _game: null, _isLeaving: false, _isGoingOut: false };
     /// <summary>The mouse may have taken it to another hill.</summary>
     public bool CanStillBuildOn(int hill) => _cat.LaneIndex == hill || IsGone || _urgency == Urgency.None;
+    public int Hill => _cat.LaneIndex;
+    /// <summary>Whether the mouse or the snow has its attention.</summary>
+    public bool IsDistracted => _urgency != Urgency.None;
+    /// <summary>Whether it is rolling this ball for the snowman, also while it has a short break.</summary>
+    public bool IsRolling(Snowball ball) => _job == Job.Roll && _ball == ball;
+    public bool IsMakingBall(int number) => _job == Job.Roll && _rolls == number;
     public bool IsBusyWith(Snowball ball) => _ball == ball || _unfinished == ball && _now < _unfinishedUntil;
 
     private bool IsPartner(CatMind other) => Plan.HasWorker(this) && Plan.HasWorker(other);
@@ -71,7 +77,7 @@ public sealed partial class CatMind
         _playFrom = MathF.Max(_playFrom, _now + Between(50, 140) / _character.Playful);
 
         if (_cat.LaneIndex != Plan.Hill)
-            return JoinIn;
+            return Plan.IsBringing(this) || Plan.TryBring(this) ? BringBall : JoinIn;
         if (Plan.IsFinished)
             return Plan.HasLookedAtIt(this) ? Wander : AdmireSnowman;
         if (Partners.Any(p => p._job == Job.Lift))
@@ -99,14 +105,14 @@ public sealed partial class CatMind
         // The lowest one first. After that both of them can roll one.
         for (var i = Plan.Stacked; i < (Plan.Stacked == 0 ? 1 : 3); i++)
         {
-            if ((i == 0 || !Plan.IsLargeEnough(i)) && !Partners.Any(p => p._job == Job.Roll && p._rolls == i) && (Plan.GetBall(i) != null || _scene.MayMakeBall(_cat.Lane)))
+            if ((i == 0 || !Plan.IsLargeEnough(i)) && !Plan.IsOnItsWay(i) && !Partners.Any(p => p._job == Job.Roll && p._rolls == i) && (Plan.GetBall(i) != null || _scene.MayMakeBall(_cat.Lane)))
                 return i;
         }
         return null;
     }
 
     /// <summary>After some work it has a real break. A shorter one when only the face and the hat are missing.</summary>
-    private void NeedRest() => _workFrom = _now + (Plan.Stacked == 3 ? Between(12, 40) : Between(35, 75) + MathF.Min(Plan.SecondsAhead, 180) * Between(0.5f, 1)) * Math.Clamp(_character.Lazy, 0.8f, 1.3f);
+    private void NeedRest() => _workFrom = _now + (Plan.Stacked == 3 ? Between(12, 40) : Between(35, 75) + MathF.Min(Plan.SecondsAhead, Plan.MostRest) * Between(0.5f, 1)) * Math.Clamp(_character.Lazy, 0.8f, 1.3f);
 
     /// <summary>Walks out of the picture, and comes back on the hill where it is needed.</summary>
     private IEnumerator<object?> JoinIn()
@@ -165,6 +171,12 @@ public sealed partial class CatMind
             Plan.Use(number, ball);
         }
 
+        // One from another hill that isn't there yet.
+        if (ball.StaysIn && MathF.Abs(ball.Position.X - Plan.Place) > (RollRoom + 40) * _cat.Pixel)
+        {
+            yield return RollCloser(ball);
+            yield break;
+        }
         if (number == 0 && Plan.IsLargeEnough(0))
         {
             yield return PutInPlace(ball);
@@ -195,7 +207,7 @@ public sealed partial class CatMind
     {
         var (left, right) = _cat.GetWalkingRoom();
         // The two others come from both sides, if that is possible.
-        var other = number == 0 ? null : Plan.GetBall(3 - number) is { Snowman: null } ball ? ball : null;
+        var other = number == 0 || Plan.IsOnItsWay(3 - number) ? null : Plan.GetBall(3 - number) is { Snowman: null } ball ? ball : null;
         var best = (Rating: 0f, X: 0f, Side: 0);
         for (var i = 0; i < 24; i++)
         {
@@ -243,6 +255,90 @@ public sealed partial class CatMind
         if (!ball.IsAtRest && Plan.Hill == _cat.LaneIndex)
             Plan.ClearWay(ball, ball.Position.X - reach, ball.Position.X + reach);
         Plan.Fail();
+    }
+
+    #endregion
+
+    #region Bringing a ball from another hill
+
+    /// <summary>Rolls a ball that lies on another hill out of the picture, and in again on the hill of the snowman.</summary>
+    private IEnumerator<object?> BringBall()
+    {
+        if (Plan.Brought is not { } brought)
+            yield break;
+        brought.Cat = this;
+        (_job, _rolls, _ball) = (Job.Roll, brought.Number, brought.Ball);
+        if (!brought.IsOutside)
+        {
+            brought.Tries++;
+            if (_cat.LaneIndex != brought.From || _cat.IsAway)
+            {
+                // It comes in over there first.
+                if (!_cat.IsAway)
+                {
+                    yield return WalkOut(Stroll, () => Plan.Brought == brought);
+                    if (!_cat.IsAway)
+                        yield break;
+                    yield return Wait(Between(5, 15));
+                }
+                _cat.ComeBack(brought.From, brought.Ball.Position.X < _scene.Width / 2f ? -1 : 1);
+                _isGoingOut = false;
+            }
+            yield return StandUp();
+            _cat.MayLeave();
+            yield return PushBall(brought.Ball, brought.Side < 0 ? -50 * _cat.Pixel : _scene.Width + 50 * _cat.Pixel);
+            _cat.Margin = UsualMargin;
+            if (!brought.IsOutside)
+            {
+                // Somebody is in the way. After a while it tries again.
+                yield return SitDown();
+                yield return LookAtBall(brought.Ball, Between(5, 12));
+                yield break;
+            }
+        }
+        if (!_cat.IsAway)
+        {
+            yield return WalkOut(Stroll, () => true, _cat.LaneIndex == brought.From ? brought.Side : 0);
+            if (!_cat.IsAway)
+                yield break;
+        }
+        yield return Wait(Between(3, 8));
+        yield return BringIn();
+    }
+
+    /// <summary>Comes in on the hill of the snowman, and pushes the ball in front of it.</summary>
+    private IEnumerator<object?> BringIn()
+    {
+        if (Plan.Brought is not { IsOutside: true } brought)
+        {
+            // It is in already.
+            yield return ComeIn();
+            yield break;
+        }
+        (_job, _rolls) = (Job.Roll, brought.Number);
+        var ball = _ball = Plan.BringIn(out var side);
+        _cat.ComeBack(brought.To, side, ball.Position.X + side * GetPushDistance(ball, _scene.Lanes[brought.To].PixelSize));
+        _isGoingOut = false;
+        AskAside(ball.Position.X - side * 40 * _cat.Pixel, true);
+        yield return RollCloser(ball);
+    }
+
+    /// <summary>Rolls a ball that comes from the edge of the picture to where one waits that isn't used yet.</summary>
+    private IEnumerator<object?> RollCloser(Snowball ball)
+    {
+        var side = ball.Position.X < Plan.Place ? 1 : -1;
+        var place = Plan.Place - side * RollRoom * _cat.Pixel;
+        for (var tries = 3; tries > 0 && !ball.IsGone && (place - ball.Position.X) * side > 5 * _cat.Pixel; tries--)
+        {
+            yield return PushBall(ball, place);
+            // Somebody sits there.
+            AskAside(ball.Position.X + side * 30 * _cat.Pixel, true);
+        }
+        NeedRest();
+        if (ball.IsGone)
+            yield break;
+        yield return SitDown();
+        yield return LookAtBall(ball, Between(3, 9));
     }
 
     #endregion

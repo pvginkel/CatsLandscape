@@ -53,6 +53,8 @@ public sealed class Snowball
     private const float FastestRelease = 45;
     // Once its middle is out of the picture it rolls on at least this fast.
     private const float Leaving = 15;
+    // In columns past the edge. A ball that is saved there comes in from outside the picture.
+    private const float Outside = 20;
     // Fallen snow rolls under it from the sides, but that doesn't lift a ball that lies still: it only gets deeper in the snow. For
     // this many seconds after a shift the snow under it does push it up. Then, or when it rolls, it gets out again in about GetOutSeconds.
     private const float LiftSeconds = 2;
@@ -148,10 +150,17 @@ public sealed class Snowball
     public float Untouched { get; private set; }
     /// <summary>After this long it sinks away into the snow, whatever happens to it in the meantime. That starts again when it becomes a part of a snowman.</summary>
     public float KeepSeconds { get; set; }
+    /// <summary>How many of those are left.</summary>
+    public float SecondsLeft => KeepSeconds - _age;
     /// <summary>Whether it has fallen apart or rolled out of the picture.</summary>
     public bool IsGone { get; private set; }
     /// <summary>Whether it has rolled out of the picture.</summary>
     public bool HasLeft { get; private set; }
+    /// <summary>
+    /// Whether it came from another hill. It rolls in until all of it is in the picture, and then not out again by itself,
+    /// also not down a slope: a cat took a lot of trouble for it. Only the mouse can still push it out.
+    /// </summary>
+    public bool StaysIn { get; private set; }
     /// <summary>The one that it is a part of, or on its way up to. That moves it, and nobody can push it or make it roll.</summary>
     public Snowman? Snowman { get; set; }
     /// <summary>Whether it lies about still, on snow that is level enough for a snowman.</summary>
@@ -186,10 +195,14 @@ public sealed class Snowball
 
     /// <summary>Pushes it to a place, as fast as it can get there. It has to be called for every step.</summary>
     /// <param name="side">1 for a push to the right, -1 to the left. It never pulls.</param>
-    public void Push(float x, int side)
+    /// <param name="isMouse">The mouse can push any ball out of the picture.</param>
+    public void Push(float x, int side, bool isMouse = false)
     {
         if ((x - Position.X) * side <= 0 || Snowman != null)
             return;
+        var (left, right) = GetEdges();
+        if (isMouse && (side < 0 ? x - Radius < left : x + Radius > right))
+            StaysIn = false;
         _push = (x, side);
         Untouched = 0;
     }
@@ -320,7 +333,34 @@ public sealed class Snowball
     {
         var flakes = new List<(int Place, int Size)>();
         ForAll((ring, place) => flakes.Add((_held.Take(ring).Sum(p => p.Length) + place, _held[ring][place].Size)));
-        return new SavedBall((Position.X - _lane.Left) / _lane.Spacing, _angle, _age, _sunk / _lane.PixelSize, flakes, [.. _onTop]);
+        var saved = new SavedBall((Position.X - _lane.Left) / _lane.Spacing, _angle, _age, _sunk / _lane.PixelSize, flakes, [.. _onTop]);
+        if (!StaysIn)
+            return saved;
+        // One that isn't all the way in yet still comes from outside after a restart. So does one that would roll back to the
+        // edge and out of the picture, because the cat that holds it isn't there any more.
+        var (left, right) = GetEdges();
+        var side = Position.X < (left + right) / 2 ? -1 : 1;
+        var toEdge = side < 0 ? Position.X - left : right - Position.X;
+        return toEdge < Radius + _lane.PixelSize || GetSlope() * side > Start ? saved with { Column = GetOutside(_lane, side) } : saved;
+    }
+
+    /// <summary>As it is saved when it is on its way to another hill.</summary>
+    /// <param name="side">The edge where it comes in: -1 for the left one, 1 for the right one.</param>
+    public SavedBall ToSaved(Lane lane, int side) => ToSaved() with { Column = GetOutside(lane, side), Sunk = 0, OnTop = [] };
+
+    private static float GetOutside(Lane lane, int side) => side < 0 ? -Outside : lane.Snow.Columns + Outside;
+
+    /// <summary>The same ball on another hill, still outside the picture. There is room next to it for a cat that pushes it and can't be seen yet.</summary>
+    /// <param name="side">The edge where it comes in: -1 for the left one, 1 for the right one.</param>
+    public Snowball MoveTo(Lane lane, int side, Random random)
+    {
+        var ball = Restore(lane, ToSaved(lane, side), random);
+        (ball.KeepSeconds, ball.MostFlakes) = (KeepSeconds, MostFlakes);
+        var (left, right) = ball.GetEdges();
+        var aside = MathF.Max(ball.Radius + lane.PixelSize, Cat.Unseen * lane.PixelSize - CatMind.GetPushDistance(ball, lane.PixelSize));
+        var x = side < 0 ? left - aside : right + aside;
+        (ball.Position, ball._pushedAt, ball._sunk) = (new Vector2(x, ball.GetRest(x)), x, 0);
+        return ball;
     }
 
     /// <summary>Makes a saved ball again. Skips flakes whose place doesn't exist or is taken.</summary>
@@ -346,6 +386,7 @@ public sealed class Snowball
         }
         var (left, right) = ball.GetEdges();
         var x = Math.Clamp(ball.Position.X, left + ball.Radius, right - ball.Radius);
+        ball.StaysIn = saved.Column < -Outside / 2 || saved.Column > lane.Snow.Columns + Outside / 2;
         (ball._sunk, ball._untilHeld) = (Math.Clamp(saved.Sunk, 0, 2 * ball.Radius / lane.PixelSize) * lane.PixelSize, 0);
         ball.Position = new Vector2(x, ball.GetRest(x) + ball._sunk);
         return ball;
@@ -406,7 +447,11 @@ public sealed class Snowball
             Speed = Math.Clamp(speed, -Fastest, Fastest);
         }
         var (left, right) = GetEdges();
-        if (Position.X < left)
+        if (StaysIn && Position.X < left + Radius)
+            Speed = MathF.Max(Speed, Leaving);
+        else if (StaysIn && Position.X > right - Radius)
+            Speed = MathF.Min(Speed, -Leaving);
+        else if (Position.X < left)
             Speed = MathF.Min(Speed, -Leaving);
         else if (Position.X > right)
             Speed = MathF.Max(Speed, Leaving);
@@ -419,9 +464,11 @@ public sealed class Snowball
                 (step, Speed) = (pushed, Math.Clamp(pushed / _lane.PixelSize / dt, -FastestRelease, FastestRelease));
             _push = null;
         }
+        if (StaysIn && Math.Clamp(step, MathF.Min(0, left + Radius - Position.X), MathF.Max(0, right - Radius - Position.X)) is var least && least != step)
+            (step, Speed) = (least, 0);
         if (step != 0 && !Roll(step))
             Speed = 0;
-        HasLeft = Position.X + Radius < left || Position.X - Radius > right;
+        HasLeft = !StaysIn && (Position.X + Radius < left || Position.X - Radius > right);
         IsGone |= HasLeft;
         if (!HasLeft)
             return;

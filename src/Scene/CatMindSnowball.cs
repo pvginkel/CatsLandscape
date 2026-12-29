@@ -24,7 +24,8 @@ public sealed partial class CatMind
     /// <param name="side">1 when the ball is to the right of it.</param>
     private float GetBehind(Snowball ball, int side) => ball.Position.X - side * GetPushDistance(ball);
 
-    private float GetPushDistance(Snowball ball) => 8.5f * _cat.Pixel + 0.95f * ball.Radius;
+    private float GetPushDistance(Snowball ball) => GetPushDistance(ball, _cat.Pixel);
+    public static float GetPushDistance(Snowball ball, float pixel) => 8.5f * pixel + 0.95f * ball.Radius;
 
     /// <summary>Whether it is busy with this ball, or with the snowman that the ball is a part of.</summary>
     private bool IsMine(Snowball ball) => _ball != null && (ball == _ball || ball.Snowman != null && ball.Snowman == _ball.Snowman);
@@ -179,6 +180,9 @@ public sealed partial class CatMind
     {
         _ball = ball;
         var side = place < ball.Position.X ? -1 : 1;
+        // It can lie so close to the edge that a cat only gets behind it outside the picture.
+        if (ball.StaysIn)
+            _cat.MayLeave();
         yield return StepTo(GetBehind(ball, side), side);
         var nextBreak = _now + Between(4, 9);
         var stuckSince = _now;
@@ -207,6 +211,11 @@ public sealed partial class CatMind
             yield return null;
         }
         _cat.Lean = 0;
+        if (ball.StaysIn)
+            _cat.Margin = UsualMargin;
+        // It goes on after a ball for the snowman that rolled out of the picture.
+        if (Plan.Brought is { IsOutside: true } brought && brought.Ball == ball)
+            yield break;
         _cat.Stop();
         _cat.Do(CatMove.Idle, 8);
         yield return Wait(Between(0.3f, 0.8f));

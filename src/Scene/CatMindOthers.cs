@@ -90,6 +90,11 @@ public sealed partial class CatMind
         // Nobody knows what it did there.
         _energy = Between(0.5f, 0.95f);
         _playFrom = MathF.Max(_playFrom, _now + Between(20, 90));
+        if (Plan.HasWorker(this) && Plan.IsBringing(this))
+        {
+            yield return BringBall();
+            yield break;
+        }
         _cat.ComeBack(PickHill(), Chance(0.5f) ? 1 : -1);
         yield return ComeIn();
     }
