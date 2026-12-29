@@ -19,6 +19,9 @@ internal sealed class DesktopLayer
 {
     private const uint SplitWallpaperFromIcons = 0x052C;
     private const int Requester = 0xD;
+    private const int UpdatesBetweenRequests = 5;
+
+    private int _updatesWithoutWallpaper;
 
     private DesktopLayer(IntPtr desktop, IntPtr icons)
     {
@@ -53,10 +56,35 @@ internal sealed class DesktopLayer
     /// <summary>Joins the icons and the wallpaper again, which brings back the desktop as it was.</summary>
     public void Close() => RequestSplit(false);
 
-    private void RequestSplit(bool split) =>
-        Native.SendMessageTimeoutW(Desktop, SplitWallpaperFromIcons, Requester, split ? 1 : 0, 0, 1000, out _);
+    /// <summary>False when Explorer didn't answer in time.</summary>
+    private bool RequestSplit(bool split) =>
+        Native.SendMessageTimeoutW(Desktop, SplitWallpaperFromIcons, Requester, split ? 1 : 0, 0, 1000, out _) != IntPtr.Zero;
 
     public bool IsAlive => Native.IsWindow(Desktop) && Native.GetParent(Icons) == Desktop;
+
+    /// <summary>
+    /// Splits the icons and the wallpaper again if they got joined while we are here, which can happen
+    /// around sleep and hides our windows. Meant to run regularly. False when asking twice didn't help.
+    /// </summary>
+    public bool KeepSplit()
+    {
+        if (Wallpaper != IntPtr.Zero)
+        {
+            _updatesWithoutWallpaper = 0;
+            return true;
+        }
+
+        // Explorer may be slow, so it gets some time before we ask again.
+        if (_updatesWithoutWallpaper++ % UpdatesBetweenRequests != 0)
+            return true;
+
+        // We can't know whether Explorer still counts our request. Taking it back first keeps
+        // the count at one, so that our next clean exit still ends the split. Without an answer
+        // it may not have been taken back, and then asking again would make it two.
+        if (RequestSplit(false))
+            RequestSplit(true);
+        return Wallpaper != IntPtr.Zero || _updatesWithoutWallpaper == 1;
+    }
 
     /// <summary>Puts our windows between the icons and the wallpaper, if they aren't there already.</summary>
     public void Arrange(IReadOnlyList<WallpaperWindow> windows)

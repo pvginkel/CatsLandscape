@@ -29,6 +29,8 @@ internal sealed class SnowDesktop : IDisposable
 
     private sealed record Picture(MonitorInfo Monitor, WallpaperWindow Window, WindowsWallpaper Wallpaper) : Item(Monitor, Window);
 
+    private const string NoPlace = "Windows didn't offer a place behind the desktop icons.";
+
     private readonly List<Item> _items = [];
     private DesktopLayer? _layer;
     private Snowfall _snowfall;
@@ -88,13 +90,15 @@ internal sealed class SnowDesktop : IDisposable
             _layer ??= DesktopLayer.TryOpen();
             if (_layer == null)
             {
-                Failed?.Invoke("Windows didn't offer a place behind the desktop icons.");
+                Failed?.Invoke(NoPlace);
                 return;
             }
             foreach (var monitor in missing)
                 Add(_layer, monitor, isTicked(monitor));
         }
 
+        if (_layer?.KeepSplit() == false)
+            Failed?.Invoke(NoPlace);
         _layer?.Arrange(_items.Select(p => p.Window).ToList());
         UpdatePauses();
     }
