@@ -37,6 +37,8 @@ public sealed partial class CatMind
     public bool IsGone { get; private set; }
     /// <summary>In the picture, or back in a moment.</summary>
     public bool IsHere => !IsGone && !_isLeaving;
+    /// <summary>On its way out or gone, because another cat jumped on its back.</summary>
+    public bool IsFrightened { get; private set; }
 
     /// <summary>Whether it is busy with a pile or at the mouse.</summary>
     public bool IsBuilding => _workplace != null || _hasTurn;
@@ -55,7 +57,7 @@ public sealed partial class CatMind
         _room = OwnRoom;
         _goal = _workplace = _beside = null;
         _workSide = 0;
-        _isGoingOut = _isLeaving = _hasTurn = _isWaiting = false;
+        _isGoingOut = _isLeaving = _hasTurn = _isWaiting = IsFrightened = false;
         _visit = null;
         _visitHill = null;
         _game = null;
@@ -84,7 +86,7 @@ public sealed partial class CatMind
         IsGone = true;
         while (!_scene.Group.MayComeIn(_cat))
             yield return null;
-        IsGone = _isLeaving = false;
+        IsGone = _isLeaving = IsFrightened = false;
         // Nobody knows what it did there.
         _energy = Between(0.5f, 0.95f);
         _playFrom = MathF.Max(_playFrom, _now + Between(20, 90));

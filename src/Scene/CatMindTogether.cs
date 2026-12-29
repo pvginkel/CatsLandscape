@@ -54,6 +54,10 @@ public sealed partial class CatMind
     // From the middle of a sleeping cat to where another one hops on its back, and to where it gets down again.
     private const float HopFrom = 22;
     private const float HopTo = 28;
+    // From where a cat leaps on the back of one that is awake, how far behind the middle of that one it lands, and how much the snow may slope there.
+    private const float JumpFrom = 36;
+    private const int JumpBehind = 3;
+    private const float SteepestBack = 0.25f;
 
     private Game? _game;
     private float _togetherAgain;
@@ -106,7 +110,12 @@ public sealed partial class CatMind
     private Func<IEnumerator<object?>>? ChooseTogether()
     {
         var (playful, lazy, _, grumpy, _) = _character;
-        if (_now < _togetherAgain || _energy < 0.3f || !Chance(0.7f * playful * playful / (lazy * grumpy)))
+        bool WantsToPlay() => Chance(0.7f * playful * playful / (lazy * grumpy));
+        if (_now < _togetherAgain || _energy < 0.3f)
+            return null;
+        if (_scene.Group.IsTimeToJump && WantsToPlay() && FindUnaware() != null)
+            return JumpOnCat;
+        if (!WantsToPlay())
             return null;
         if (Chance(0.85f) && FindFriend(CanSurprise) != null)
             return Ambush;
@@ -139,12 +148,16 @@ public sealed partial class CatMind
     {
         friend.Begin(answer, Urgency.None);
         _game = friend._game = new Game(this, stage);
-        foreach (var one in (ReadOnlySpan<CatMind>)[this, friend])
-        {
-            one._togetherAgain = _now + Between(70, 160);
-            one._playsLeft = 0;
-            one._playFrom = MathF.Max(one._playFrom, _now + Between(50, 140) / one._character.Playful);
-        }
+        CountAsPlay(this);
+        CountAsPlay(friend);
+    }
+
+    /// <summary>It has played enough for now.</summary>
+    private void CountAsPlay(CatMind one)
+    {
+        one._togetherAgain = _now + Between(70, 160);
+        one._playsLeft = 0;
+        one._playFrom = MathF.Max(one._playFrom, _now + Between(50, 140) / one._character.Playful);
     }
 
     /// <summary>How likely it is that it doesn't want to play.</summary>
@@ -202,26 +215,7 @@ public sealed partial class CatMind
             yield break;
         bool GoOn() => CanJoin(prey) && CanSurprise(prey);
         yield return StandUp();
-        for (var until = _now + 20; _now < until && GoOn() && GetGap(prey) > 46;)
-        {
-            yield return TurnTo(prey._cat.Position.X);
-            // The last part in short bits, and flat on the snow in between or when the other one looks back.
-            var isClose = GetGap(prey) < 85;
-            // Once it goes, it goes for more than a moment, or it would only twitch.
-            for (var (least, next) = (_now + 0.3f, _now + Between(0.8f, 1.5f)); _now < next && (_cat.Speed > 0 && _now < least || GetGap(prey) > 45 && !(isClose && prey.IsLookingBack));)
-            {
-                _cat.Go(isClose ? 1.3f * Creep : Trot);
-                yield return null;
-            }
-            _cat.Stop();
-            if (!isClose)
-                continue;
-            _cat.Pose(CatMove.Crouch, 0);
-            yield return Wait(Between(0.25f, 0.5f));
-            while (prey.IsLookingBack && GoOn())
-                yield return null;
-        }
-        _cat.Stop();
+        yield return CreepUp(prey, 46, GoOn);
         if (GoOn() && GetGap(prey) < 56)
         {
             yield return TurnTo(prey._cat.Position.X);
@@ -238,6 +232,32 @@ public sealed partial class CatMind
         StartGame(prey, prey.BeSurprised, Stage.Bout);
         yield return Leap(prey._cat.Position.X - GetSide(prey) * HugDistance * _cat.Pixel, Between(12, 17));
         yield return PlayOn();
+    }
+
+    /// <summary>Goes to a cat that isn't looking, and does the last part on its toes.</summary>
+    /// <param name="near">How close to it, in cat pixels.</param>
+    private IEnumerator<object?> CreepUp(CatMind prey, float near, Func<bool> goOn)
+    {
+        for (var until = _now + 20; _now < until && goOn() && GetGap(prey) > near;)
+        {
+            yield return TurnTo(prey._cat.Position.X);
+            // The last part in short bits, and flat on the snow in between or when the other one looks back.
+            var isClose = GetGap(prey) < 85;
+            // Once it goes, it goes for more than a moment, or it would only twitch.
+            for (var (least, next) = (_now + 0.3f, _now + Between(0.8f, 1.5f)); _now < next && (_cat.Speed > 0 && _now < least || GetGap(prey) > near - 1 && !(isClose && prey.IsLookingBack));)
+            {
+                _cat.Go(isClose ? 1.3f * Creep : Trot);
+                yield return null;
+            }
+            _cat.Stop();
+            if (!isClose)
+                continue;
+            _cat.Pose(CatMove.Crouch, 0);
+            yield return Wait(Between(0.25f, 0.5f));
+            while (prey.IsLookingBack && goOn())
+                yield return null;
+        }
+        _cat.Stop();
     }
 
     private IEnumerator<object?> BeSurprised()
@@ -466,6 +486,114 @@ public sealed partial class CatMind
 
     #endregion
 
+    #region Jumping on each other
+
+    /// <summary>The nearest cat to jump on. Nobody asks whether that one feels like playing.</summary>
+    private CatMind? FindUnaware() => Neighbours.Where(p => CanJoin(p) && CanJumpOn(p)).MinBy(GetGap);
+
+    /// <summary>Whether another cat on this hill has its back to this one, with nothing between them, and one can land on it.</summary>
+    private bool CanJumpOn(CatMind other)
+    {
+        var place = other._cat.Position.X;
+        return GetGap(other) is > 24 and < 230 && other.IsStaying && other.GetSide(this) != other._cat.Facing
+            // Of the snow, because a cat that sits doesn't show how steep it is.
+            && MathF.Abs(other._cat.GetGround(place).Slope) < SteepestBack
+            && !Neighbours.Any(p => p != other && IsBefore(p.Spot, place)) && !_cat.Lane.Balls.All.Any(p => IsBefore(p.Position.X, place));
+    }
+
+    /// <summary>Whether it stands or lies so that another cat can stand on its back. On one that sits it would stand on its head.</summary>
+    private bool HasLevelBack => _cat.Move is CatMove.Idle or CatMove.Loaf;
+
+    /// <summary>Creeps up to a cat from behind and jumps on its back. That one runs out of the picture, and is gone for some minutes.</summary>
+    private IEnumerator<object?> JumpOnCat()
+    {
+        if (FindUnaware() is not { } prey)
+            yield break;
+        // One that only begins to wash is still there.
+        bool GoOn() => _scene.Group.IsTimeToJump && !Plan.HasWorker(this) && CanJumpOn(prey) && (CanJoin(prey) || prey._cat.MoveSeconds <= 0.17f);
+        bool IsReady() => GoOn() && CanJoin(prey) && prey.HasLevelBack && GetGap(prey) < JumpFrom + 10;
+        yield return StandUp();
+        yield return CreepUp(prey, JumpFrom, GoOn);
+        if (GoOn() && GetGap(prey) < JumpFrom + 10)
+        {
+            // The same as for the mouse.
+            yield return TurnTo(prey._cat.Position.X);
+            _cat.Do(CatMove.Crouch, 10);
+            for (var (least, until) = (_now + Between(0.5f, 1.4f), _now + 5); _now < until && GoOn() && (_now < least || !IsReady());)
+            {
+                // One that sits gets up just then.
+                if (prey.IsSitting && CanJoin(prey))
+                    prey.Begin(prey.GetUpAndStand, Urgency.None);
+                yield return null;
+            }
+        }
+        if (!IsReady())
+        {
+            // It was only passing by.
+            _togetherAgain = _now + Between(15, 40);
+            yield return SitDown();
+            yield return Keep(CatMove.Wash, 6, Between(2, 4));
+            yield break;
+        }
+
+        _scene.Group.StartJump();
+        CountAsPlay(this);
+        prey.Begin(prey.BeJumpedOn, Urgency.Alarmed);
+        var across = -JumpBehind * prey._cat.Facing;
+        _cat.Kick(0, new Vector2(-_cat.Facing * 20, -40), 2);
+        _cat.Jump(_cat.Lane.Flying.AimAt(_cat.Position, prey._cat.GetSeat(across), Between(6, 9) * _cat.Pixel), prey._cat, across);
+        yield return Land();
+        // Until the other one throws it off.
+        for (var until = _now + 2; _now < until && _cat.Below != null;)
+            yield return null;
+        if (_cat.Below != null)
+            yield return GetDown();
+        else if (_cat.IsInAir)
+            yield return Land();
+        yield return TurnTo(prey._cat.Position.X);
+        yield return Keep(CatMove.Idle, 10, Between(0.8f, 1.6f));
+        // As if nothing happened.
+        yield return SitDown();
+        yield return Wait(Between(0.6f, 1.5f));
+        yield return Keep(CatMove.Wash, 6, Between(2, 5));
+    }
+
+    private IEnumerator<object?> GetUpAndStand()
+    {
+        yield return StandUp();
+        yield return Keep(CatMove.Idle, 8, Between(2, 4));
+    }
+
+    private IEnumerator<object?> BeJumpedOn()
+    {
+        // It has no idea, and keeps just as still as it was, or the other one would land in the air above it or in its back.
+        _cat.Pose(_cat.Move, _cat.Frame);
+        for (var until = _now + 1; _now < until && _cat.Above == null;)
+            yield return null;
+        // Long enough to see the one on top of the other. Also cats need a moment for something like this.
+        if (_cat.Above != null)
+            yield return Wait(Between(0.4f, 0.6f));
+
+        IsFrightened = _isLeaving = true;
+        _cat.Above?.Mind.HopOff();
+        yield return StandUp(true);
+        _cat.Pose(CatMove.Alert, 2);
+        yield return Wait(0.1f);
+        _cat.Kick(-5 * _cat.Facing, new Vector2(-_cat.Facing * 45, -60), 4);
+        // Straight on, away from the other one, also when that is the long way.
+        _cat.Go(Dash);
+        yield return WalkOut(Dash, () => true, _cat.Facing);
+        if (!_cat.IsAway)
+            yield break;
+        _scene.Group.KeepAway(_cat);
+        yield return StayAway();
+    }
+
+    /// <summary>The cat under it jumps up, and throws it off. By the time it comes down in the snow, that one is gone from there.</summary>
+    private void HopOff() => _cat.Jump(new Vector2(0, -70) * _cat.Pixel);
+
+    #endregion
+
     #region Sleeping together
 
     private bool IsTired => _energy < 0.6f + 0.15f * _character.Lazy;
@@ -646,10 +774,10 @@ public sealed partial class CatMind
         yield return GetUp();
     }
 
-    /// <summary>The cat under it is awake. Then so is this one, and it gets down.</summary>
+    /// <summary>The cat under it is awake. Then so is this one, and it gets down. Not if it knew that when it jumped on it.</summary>
     private void FeelBed()
     {
-        if (!_isGettingDown && _cat.Below is { Mind.IsAsleep: false })
+        if (_isOnTop && !_isGettingDown && _cat.Below is { Mind.IsAsleep: false })
             Begin(LoseBed, Urgency.Curious);
     }
 

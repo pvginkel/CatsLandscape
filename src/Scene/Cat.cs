@@ -221,8 +221,12 @@ public sealed class Cat
         if (_onto is not { Speed: 0, IsInAir: false, Above: null } other || other.LaneIndex != LaneIndex)
             return false;
         var place = other.GetPlaceOn(_seat);
-        if (Position.Y < place.Y || MathF.Abs(Position.X - place.X) > 6 * Pixel)
+        var aside = (Position.X - place.X) / Pixel;
+        if (Position.Y < place.Y || MathF.Abs(aside) > 6)
             return false;
+        // That one came up with the snow meanwhile. It stays where it comes down, or it would be there in a single step.
+        if (MathF.Abs(aside) > 2)
+            _seat.Across += (int)aside;
         (Below, other.Above, _onto) = (other, this, null);
         return true;
     }

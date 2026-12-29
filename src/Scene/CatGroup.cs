@@ -8,6 +8,12 @@ public sealed class CatGroup
 {
     // With this many or less in the picture, nobody leaves.
     private const int Fewest = 2;
+    // How long none of them jumps on another one after the last time, in minutes. After that it takes about 20 more until one
+    // gets close enough to a cat that doesn't look, so that it happens about once in 30 to 45 minutes for all of them together.
+    private const float SoonestJump = 10;
+    private const float LatestJump = 22;
+    // How many have to be in the picture for it, because the other one runs off.
+    private const int FewestToJump = 3;
 
     private readonly IReadOnlyList<Cat> _cats;
     private readonly Random _random;
@@ -19,6 +25,7 @@ public sealed class CatGroup
     private float _nextArrival;
     private float _untilFollowers;
     private float _nextBall;
+    private float _nextJump;
     private int _wanted = 4;
 
     public CatGroup(SnowScene scene, IReadOnlyList<Cat> cats, Random random)
@@ -31,6 +38,7 @@ public sealed class CatGroup
             _until[cat] = order++ < _wanted ? 0 : Between(4, 9) * 60;
         _nextBall = Between(1, 5) * 60;
         Plan = new SnowmanPlan(scene, new Random(random.Next()));
+        _nextJump = Between(5, 15) * 60;
     }
 
     /// <summary>The snowman that they build together.</summary>
@@ -43,6 +51,14 @@ public sealed class CatGroup
 
     /// <summary>One rolled out of the picture. They don't wait as long as usual with the next one.</summary>
     public void MissBall() => _nextBall = MathF.Min(_nextBall, _now + Between(1, 2.5f) * 60);
+
+    /// <summary>Whether one of them can jump on the back of another one again.</summary>
+    public bool IsTimeToJump => _now > _nextJump && CountHere() >= FewestToJump;
+
+    public void StartJump() => _nextJump = _now + Between(SoonestJump, LatestJump) * 60;
+
+    /// <summary>One got such a fright that it ran out of the picture. That takes it a few minutes, whatever happens there meanwhile.</summary>
+    public void KeepAway(Cat cat) => _until[cat] = _now + Between(2, 5) * 60;
 
     /// <summary>How many cats may join the first one at the mouse. Not always the same, also when it hangs still for long.</summary>
     public int Followers { get; private set; } = 1;
@@ -61,8 +77,8 @@ public sealed class CatGroup
     /// <summary>Whether a cat that is away can come in now. If so, it stays for a while.</summary>
     public bool MayComeIn(Cat cat)
     {
-        // One that is needed for the snowman doesn't wait for its turn.
-        if (!Plan.HasWorker(cat.Mind) && (_now < _nextArrival || _now < _until[cat] || CountHere() >= _wanted))
+        // One that is needed for the snowman doesn't wait for its turn. Neither does one that is over its fright: its place is still free.
+        if (cat.Mind.IsFrightened ? _now < _until[cat] : !Plan.HasWorker(cat.Mind) && (_now < _nextArrival || _now < _until[cat] || CountHere() + CountFrightened() >= _wanted))
             return false;
         _until[cat] = _now + Between(4, 13) * 60;
         _nextArrival = _now + Between(20, 60);
@@ -85,12 +101,14 @@ public sealed class CatGroup
         _wanted = _random.Next(20) switch { < 5 => 3, < 15 => 4, < 18 => 5, _ => 6 };
         if (_wanted < 6)
             return;
-        foreach (var cat in _cats.Where(p => p.Mind.IsGone))
+        foreach (var cat in _cats.Where(p => p.Mind is { IsGone: true, IsFrightened: false }))
             _until[cat] = MathF.Min(_until[cat], _now + Between(0, 60));
     }
 
     /// <summary>How many cats are in the picture, or back in a moment.</summary>
     private int CountHere() => _cats.Count(p => p.Mind.IsHere);
+
+    private int CountFrightened() => _cats.Count(p => p.Mind.IsFrightened);
 
     private float Between(float least, float most) => least + (most - least) * _random.NextSingle();
 }

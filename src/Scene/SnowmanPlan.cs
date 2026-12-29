@@ -292,7 +292,7 @@ public sealed class SnowmanPlan
         var next = PickWorker(others.Where(p => p.CanBuildOn(hill)));
         // Nobody on this hill has time: one comes in from outside, or goes there from another hill.
         if (next == null && _now > _nextWorker + 25)
-            next = PickWorker(others.Where(p => p.IsGone)) ?? PickWorker(others.Where(p => p.CanGoAndBuild));
+            next = PickWorker(others.Where(p => p is { IsGone: true, IsFrightened: false })) ?? PickWorker(others.Where(p => p.CanGoAndBuild));
         if (next == null)
             return;
         _workers.Add(next);

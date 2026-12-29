@@ -1332,7 +1332,8 @@ public sealed partial class CatMind
 
     /// <summary>Walks out of the picture at the nearest edge.</summary>
     /// <param name="goOn">Whether it still wants to.</param>
-    private IEnumerator<object?> WalkOut(float speed, Func<bool> goOn)
+    /// <param name="side">Which edge if it isn't the nearest one: -1 for the left one, 1 for the right one.</param>
+    private IEnumerator<object?> WalkOut(float speed, Func<bool> goOn, int side = 0)
     {
         // Unless it is running already.
         if (_cat.Speed == 0)
@@ -1340,7 +1341,7 @@ public sealed partial class CatMind
         _isGoingOut = true;
         _cat.MayLeave();
         var (left, right) = _cat.GetWalkingRoom();
-        var edge = _cat.Position.X < _scene.Width / 2f ? left + 0.5f * _cat.Pixel : right - 0.5f * _cat.Pixel;
+        var edge = (side == 0 ? _cat.Position.X < _scene.Width / 2f : side < 0) ? left + 0.5f * _cat.Pixel : right - 0.5f * _cat.Pixel;
         yield return TurnFast(edge);
         yield return KeepGoing(edge, speed, () => !goOn());
         _cat.Stop();
